@@ -41,6 +41,7 @@ VOICE_HOP = 0.25  # seconds between fingerprints
 REGROUP_DISTANCE = 0.78  # groups closer than this (1 - cosine similarity, averaged) are one speaker
 REGROUP_SWITCH = 0.1  # cost of changing speaker between neighbouring windows, in cosine similarity
 REGROUP_PASSES = 2  # group centres re-estimated from the smoothed labels
+REGROUP_MINOR = 0.04  # a voice group with less than this share of the windows is not a speaker of its own
 MINOR_ALIKE = 0.0  # unless its voice is less alike than this (cosine similarity) to every main speaker
 EVEN_LEVELS = True  # find and read speech on a level-evened copy, so quiet speakers are not missed
 MERGE_GAP = 0.8  # regions closer than this are decoded together, which gives Whisper more context
@@ -442,7 +443,7 @@ def smooth_labels(similarity: np.ndarray, switch: float) -> np.ndarray:
 
 
 def regroup_speakers(turns: list, centers: np.ndarray, voices: np.ndarray, *, distance: float = REGROUP_DISTANCE,
-                     switch: float = REGROUP_SWITCH, minor: float = MINOR_SPEAKER, passes: int = REGROUP_PASSES) -> list:
+                     switch: float = REGROUP_SWITCH, minor: float = REGROUP_MINOR, passes: int = REGROUP_PASSES) -> list:
     """Speaker turns over the same speech as `turns`, relabelled from voice fingerprints taken at `centers`
     (seconds, ascending; `voices` holds unit-length fingerprints, one per row)."""
     if len(centers) < 2:

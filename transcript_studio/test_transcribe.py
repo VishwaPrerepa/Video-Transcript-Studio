@@ -14,7 +14,7 @@ import numpy as np
 from . import transcribe
 from .media import SAMPLE_RATE, MediaError, decode_audio
 from . import transcribe as transcribe_module
-from .transcribe import (SPEAKER_MODEL, SPEAKER_THRESHOLD, Engine, SpeakerSeparator, align_words, find_turns, fill_gaps, take_agreed, parakeet_words, clean_text, limit_length, merge_close, merge_minor_speakers, Turn, sound_spans, speaker_for,
+from .transcribe import (SPEAKER_MODEL, SPEAKER_THRESHOLD, Engine, SpeakerSeparator, align_words, find_turns, fill_gaps, take_agreed, parakeet_words, clean_text, limit_length, merge_close, merge_minor_speakers, regroup_speakers, smooth_labels, speech_spans, join_letters, Turn, sound_spans, speaker_for,
                          split_at_turns, widen)
 
 
@@ -29,6 +29,68 @@ def silence(seconds: float) -> np.ndarray:
 
 def turn(start, end, speaker):
     return SimpleNamespace(start=start, end=end, speaker=speaker)
+
+
+def voices_at(centers, who, size=4, noise=0.0, seed=0):
+    """Unit fingerprints: window i belongs to speaker who(centre)."""
+    rng = np.random.default_rng(seed)
+    vectors = np.zeros((len(centers), size))
+    for i, center in enumerate(centers):
+        vectors[i, who(center)] = 1.0
+    vectors += noise * rng.standard_normal(vectors.shape)
+    return vectors / np.linalg.norm(vectors, axis=1, keepdims=True)
+
+
+class RegroupTests(unittest.TestCase):
+    def test_a_quick_reply_inside_one_turn_gets_its_own_speaker(self):
+        # the separator heard one speaker from 0 to 10 s; the voices say 4 to 6 s is someone else,
+        # whose voice it also heard from 12 to 16 s
+        turns = [Turn(0.0, 10.0, 0), Turn(12.0, 16.0, 1)]
+        centers = np.concatenate([np.arange(0.25, 10.0, 0.25), np.arange(12.25, 16.0, 0.25)])
+        voices = voices_at(centers, lambda c: 1 if 4.0 <= c < 6.0 or c > 11 else 0, noise=0.05)
+        result = regroup_speakers(turns, centers, voices)
+        self.assertEqual(len({t.speaker for t in result}), 2)
+        first = [t for t in result if t.start < 10]
+        self.assertEqual([t.speaker for t in first], [first[0].speaker, first[1].speaker, first[0].speaker])
+        self.assertAlmostEqual(first[1].start, 4.0, delta=0.25)
+        self.assertAlmostEqual(first[1].end, 6.0, delta=0.25)
+        self.assertEqual({t.speaker for t in result if t.start >= 12}, {first[1].speaker})
+
+    def test_speech_times_are_kept_and_one_voice_stays_one_speaker(self):
+        turns = [Turn(0.0, 3.0, 0), Turn(2.5, 5.0, 1), Turn(8.0, 9.0, 1)]
+        centers = np.concatenate([np.arange(0.25, 5.0, 0.25), np.arange(8.25, 9.0, 0.25)])
+        result = regroup_speakers(turns, centers, voices_at(centers, lambda c: 0, noise=0.05))
+        self.assertEqual({t.speaker for t in result}, {result[0].speaker})
+        self.assertEqual(speech_spans(result), [(0.0, 5.0), (8.0, 9.0)])
+
+    def test_a_single_odd_window_does_not_flicker(self):
+        similarity = np.array([[0.9, 0.2]] * 5 + [[0.4, 0.45]] + [[0.9, 0.2]] * 5)
+        self.assertEqual(smooth_labels(similarity, 0.1).tolist(), [0] * 11)
+        switch = np.array([[0.9, 0.2]] * 5 + [[0.2, 0.9]] * 5)
+        self.assertEqual(smooth_labels(switch, 0.1).tolist(), [0] * 5 + [1] * 5)
+
+    def test_too_few_windows_keep_the_turns(self):
+        turns = [Turn(0.0, 0.4, 3)]
+        self.assertEqual(regroup_speakers(turns, np.array([0.2]), np.array([[1.0, 0.0]])), turns)
+
+
+class LetterTests(unittest.TestCase):
+    def join(self, text):
+        return " ".join(word[0] for word in join_letters([[word, i, i + 0.5] for i, word in enumerate(text.split())]))
+
+    def test_spelled_letters_become_one_word(self):
+        self.assertEqual(self.join("open the P D F I'm sending"), "open the PDF I'm sending")
+        self.assertEqual(self.join("the T V. And L C D s are"), "the TV. And LCDs are")
+        self.assertEqual(self.join("send the P D F I made"), "send the PDF I made")
+        self.assertEqual(self.join("the B B C's news, the I T team"), "the BBC's news, the IT team")
+
+    def test_other_capitals_stay(self):
+        for text in ("I I think", "A lot", "Is it A or B", "So I said"):
+            self.assertEqual(self.join(text), text)
+
+    def test_joined_word_spans_its_letters(self):
+        self.assertEqual(join_letters([["the", 0, 0.2], ["U", 0.3, 0.4], ["S", 0.5, 0.6], ["B.", 0.7, 0.9]]),
+                         [["the", 0, 0.2], ["USB.", 0.3, 0.9]])
 
 
 class TextTests(unittest.TestCase):
@@ -218,8 +280,14 @@ class EngineTests(unittest.TestCase):
         engine = Engine(Path("/nonexistent"), "base", parakeet=False, telugu=False)
         texts = iter([("Hello there.", "en", None), ("General Kenobi.", "en", None)])
         diarizer = SimpleNamespace(turns=lambda _audio: [turn(0.0, 3.2, 7), turn(3.8, 7.2, 3)])
+
+        def voice_windows(self, audio, spans):  # the two turns' voices: one fingerprint each quarter second
+            assert spans == [(0.0, 3.2), (3.8, 7.2)], spans
+            centers = np.concatenate([np.arange(0.25, 3.2, 0.25), np.arange(4.05, 7.2, 0.25)])
+            return centers, np.array([[1.0, 0.0] if c < 3.5 else [0.0, 1.0] for c in centers])
         stages = []
         with TemporaryDirectory() as folder, \
+                patch.object(Engine, "voice_windows", voice_windows), \
                 patch.object(Engine, "speech_regions", lambda self, audio: [(0.0, 3.0), (4.0, 7.0)]), \
                 patch.object(Engine, "decode", lambda self, audio, start, end: next(texts)), \
                 patch.object(Engine, "_set_language", lambda self, language: None), \

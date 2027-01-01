@@ -7,7 +7,7 @@ Upload a video or recording and get a transcript with speaker labels, word timin
 | | |
 | --- | --- |
 | **Transcription** | English: NVIDIA Parakeet TDT 0.6B v2, fine-tuned here on talks and meetings. Telugu: AI4Bharat IndicConformer. Other languages: Whisper large-v3, turbo (nearly as accurate, faster) or base (fastest), ~99 languages. Automatic language detection or a fixed language |
-| **Speakers** | Automatic speaker separation (pyannote segmentation + 3D-Speaker CAM++ voice fingerprints), renameable, reassignable per segment |
+| **Speakers** | Automatic speaker separation (pyannote segmentation + 3D-Speaker CAM++ voice fingerprints, regrouped every quarter second so quick replies get the right speaker), renameable, reassignable per segment |
 | **Word timing** | Every word is timed. English and Telugu words get their speech model's own times; other languages' times are estimated from the voiced audio (see Limits) |
 | **Sound events** | Laughter, applause, music, cheering, dog barking, phone ringing, sirens and more, tagged between speech |
 | **Editor** | Click any word to jump to it, the current word is highlighted during playback, double-click a line to edit, undo every change |
@@ -185,6 +185,7 @@ What changed, each step checked on the separate practice set first:
 * **Sounds.** Related tagger classes add up (laughter, snicker, chuckle), short gaps inside one sound no longer split it, alarm clocks and more dog sounds are recognised, and text that is only laughter becomes a (laughter) tag.
 * **Invented text.** Every region, not only short ones, must sound like a voice to keep its text. On the practice set this removed every invented line over silence and noise.
 * **Parakeet for English.** NVIDIA's Parakeet TDT 0.6B v2 reads English instead of Whisper turbo. It writes more of what was said (repeats, false starts, fillers), mishears fewer words and is faster: the 44-second test video took 13 seconds instead of 23 on two threads, with 1.5 GB of memory instead of 2.1 GB, because Whisper is not loaded for English. It only knows English, so the app first asks Whisper base which language the five longest stretches of speech are in; Parakeet is used when at least three are English, and Whisper for everything else (it named the right language for all 160 Spanish, French, German and Mandarin test clips and 38 of 40 Hindi ones, and heard none of them as English). A language you choose skips this check. The text is built from Parakeet's word pieces rather than its text output, which glues a word starting with an apostrophe to the one before ("hard'cause"). Parakeet sometimes returned no text for a stretch that starts mid-speech, so each stretch gets 0.25 s of silence before and after it, chosen on the practice sets. Word error on these held-out recordings: 3.2% to 2.6% (95% range of the gain: 0.1 to 1.1 points); on held-out meetings, 25.0% to 23.6% (0.8 to 2.2).
+* **Spelled-out letters.** Parakeet sometimes writes an abbreviation letter by letter ("open the P D F"). Runs of two or more single capital letters are joined ("PDF", "DVDs", "IT"), timed from the first letter to the last; "I I" and an "I" before a lower-case word ("the PDF I made") stay. The fine-tuned Parakeet already wrote "TV" and "LCD" whole in the practice meetings, so no score changed.
 
 Still wrong, on the held-out set:
 
@@ -195,6 +196,20 @@ Still wrong, on the held-out set:
 * Parakeet drops slightly more words than Whisper did (67 against 55). Most of the difference is one recording where it stopped a 9-second line where a second voice comes in, losing 20 words; Whisper kept that line.
 * The benchmark is English read speech in composed scenes. Real conversations have more crosstalk and hesitation: see the meeting results below. The Claude agent was not tested.
 * Speed: on the practice set the new version took about 30% longer (25 minutes against 19 for 33 minutes of audio on two threads, with other work sharing the CPU). On the held-out set both versions took about an hour for 81 minutes of audio.
+
+### Quick replies: speakers regrouped by voice
+
+sherpa-onnx's speaker separator first cuts speech into turns and then groups the turns by voice. When two people reply to each other within a few seconds ("Ready?" "Almost." "Okay, go."), one turn can hold both, its voice fingerprint is a blend, and a whole exchange goes to one speaker. So the app now also fingerprints the speech in 1-second windows every 0.25 s, groups the windows by voice (average-linkage clustering of cosine distances, stopping at 0.78), drops groups with under 6% of the windows, and gives each window the closest group, smoothed with a cost of 0.1 per change so a label does not flicker (Viterbi), twice over. The speech times stay those of the separator; only who speaks changes. It adds about 2.6 seconds per minute of audio on two threads.
+
+It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.0: debates, talk shows and news with human speaker labels), on 60 practice recordings of 2 to 6 speakers and up to 6 minutes; window length (1, 1.5, 2 s), step and the stopping distance (0.5 to 0.85) were swept there, and the middle of the best range was taken. A first idea, relabelling windows against the separator's own speakers, gained less (4.17% to 3.23% on practice), because a blended turn gives a blended voice to compare with. "Wrong person" is the share of speech given to the wrong speaker (confusion); speaker time wrong (DER) also counts missed and extra speech. Then, once, on held-out data:
+
+| Held out | Wrong person: before | Now | Gain (95% range) | Right speaker count |
+| --- | --- | --- | --- | --- |
+| 48 VoxConverse recordings, 2 to 6 speakers | 5.75% | **2.71%** | 3.0 points (1.4 to 4.7) | 22 → **27** of 48 |
+| 9 VoxConverse recordings, one speaker | 6.0% | **0.0%** | | 7 → **9** of 9 |
+| 30 AMI meetings (speakers only) | 9.34% | **3.28%** | 6.1 points (3.5 to 9.0) | 11 → **15** of 30 |
+
+Through the whole app, on the 92 held-out benchmark recordings: speaker time wrong 13.4% to **9.3%** (95% range of the gain: 2.1 to 6.3 points), right speaker count 72 to **76** of 86, word error unchanged (2.4%). On the 17 practice one-speaker recordings it split one voice once (0.06% of their speech). The separator's turns still decide where speech is; two people talking at the same moment still get one speaker.
 
 ### Real meetings
 
@@ -288,6 +303,7 @@ Speed, on two CPU threads in the Docker image: a 3-minute English video (422 wor
 * The public site transcribes English only (see above). About one in ten very short (under ~6 seconds), noisy English clips is wrongly refused; longer recordings were all accepted.
 * English word times come from Parakeet, in 80 ms steps. On the 30 held-out meetings, measured against AMI's own word times, a word's start was typically 0.055 s off (98% within 0.25 s), against 0.27 s (48%) for the earlier estimate, and 96% of highlighted words overlap the spoken word, against 51%. Whisper's ONNX export returns no timestamps, so in other languages each word gets a share of the voiced audio in its region (at most 20 seconds, cut at pauses) in proportion to its length: close enough for captions, not for frame-exact editing.
 * Speaker separation can merge similar voices or split one voice, especially with crosstalk or music. In real four-person meetings it usually finds 3 or 5 speakers instead of 4. Reassign segments in the editor or ask the agent.
+* Speaker labels follow the voice, so one person who shouts, whispers or moves away from the microphone can become a second "speaker", and two similar voices can become one. Rename or reassign them in the editor.
 * The speech models can mishear names and rare terms, and occasionally write text for noise. Regions that the sound tagger does not hear as a voice, such as laughter, an animal or a noisy room, lose their text and can be tagged as a sound instead. Text that is only laughter ("Ha ha ha") becomes a (laughter) tag. The agent's "Fix misheard names and punctuation" works best when you tell it the correct names.
 * Telugu comes without punctuation (the model writes none) and with numbers as words. Lines break at pauses.
 * Free translation is literal and less fluent than the agent's. M2M100 has no Telugu, and it is weak into Arabic and Chinese (see Translation). Each line is translated on its own, without the lines around it.

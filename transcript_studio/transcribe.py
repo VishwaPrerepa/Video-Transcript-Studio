@@ -30,6 +30,17 @@ PAD = 0.25  # seconds of audio added before and after each region, so first and 
 SPEAKER_MODEL = "3dspeaker_speech_campplus_sv_en_voxceleb_16k.onnx"
 SPEAKER_THRESHOLD = 0.9  # voice-fingerprint distance below which two stretches are the same speaker
 MINOR_SPEAKER = 0.06  # a "speaker" with less than this share of the speech is merged into a main speaker
+# Regrouping: sherpa-onnx's turns can hold two people when they reply to each other within seconds, and a
+# turn's voice fingerprint is then a blend. So the speech is also fingerprinted in short overlapping windows,
+# the windows are grouped by voice (average-linkage clustering, cosine distance), and each window takes the
+# closest group, smoothed so a label does not flicker (Viterbi with a cost per change). Chosen on 60 practice
+# VoxConverse conversations and checked on held-out ones (README, Accuracy).
+REGROUP = True
+VOICE_WINDOW = 1.0  # seconds of audio per fingerprint
+VOICE_HOP = 0.25  # seconds between fingerprints
+REGROUP_DISTANCE = 0.78  # groups closer than this (1 - cosine similarity, averaged) are one speaker
+REGROUP_SWITCH = 0.1  # cost of changing speaker between neighbouring windows, in cosine similarity
+REGROUP_PASSES = 2  # group centres re-estimated from the smoothed labels
 MINOR_ALIKE = 0.0  # unless its voice is less alike than this (cosine similarity) to every main speaker
 EVEN_LEVELS = True  # find and read speech on a level-evened copy, so quiet speakers are not missed
 MERGE_GAP = 0.8  # regions closer than this are decoded together, which gives Whisper more context
@@ -165,6 +176,38 @@ def piece_words(tokens: list[str], times: list[float], durations: list[float], o
             words[-1][0] += token
             words[-1][2] = at + duration
     return [word for word in words if word[0]]
+
+
+LETTER = re.compile(r"[A-Z]")
+LAST_LETTER = re.compile(r"[A-Z](?:'s)?[.,!?;:]*")
+PLURAL = re.compile(r"s[.,!?;:]*")
+
+
+def join_letters(words: list[list]) -> list[list]:
+    """Join letters Parakeet writes one by one into the abbreviation: "P D F" becomes "PDF" and "D V D s"
+    "DVDs", timed from the first letter to the last. "I I" (a repeated "I") stays as it is, and so does
+    an I between the letters and a lower-case word ("the P D F I made")."""
+    joined: list[list] = []
+    i = 0
+    while i < len(words):
+        j = i
+        while j < len(words) and LETTER.fullmatch(words[j][0]):
+            j += 1
+        if j < len(words) and j > i and LAST_LETTER.fullmatch(words[j][0]):
+            j += 1  # the last letter may carry punctuation or 's
+        elif j - i >= 2 and j < len(words) and PLURAL.fullmatch(words[j][0]):
+            j += 1
+        if j - i >= 3 and words[j - 1][0] == "I" and j < len(words) and words[j][0][:1].islower():
+            j -= 1  # "the P D F I made": the last I is the word "I"
+        run = words[i:j]
+        letters = "".join(word[0] for word in run)
+        if len(run) >= 2 and sum(word[0][0].isupper() for word in run) >= 2 and set(re.sub(r"[^A-Z]", "", letters)) != {"I"}:
+            joined.append([letters, run[0][1], run[-1][2]])
+            i = j
+        else:
+            joined.append(words[i])
+            i += 1
+    return joined
 
 
 def word_key(word: str) -> str:
@@ -371,6 +414,73 @@ def merge_minor_speakers(turns: list, embed: Callable[[list[tuple[float, float]]
     return [Turn(t.start, t.end, target.get(t.speaker, t.speaker)) for t in turns]
 
 
+def speech_spans(turns: list) -> list[tuple[float, float]]:
+    """The union of the turns' times."""
+    spans: list[list[float]] = []
+    for turn in sorted(turns, key=lambda turn: (turn.start, turn.end)):
+        if spans and turn.start <= spans[-1][1]:
+            spans[-1][1] = max(spans[-1][1], turn.end)
+        else:
+            spans.append([turn.start, turn.end])
+    return [(start, end) for start, end in spans]
+
+
+def smooth_labels(similarity: np.ndarray, switch: float) -> np.ndarray:
+    """The label sequence with the highest total similarity less `switch` per change (Viterbi)."""
+    count, groups = similarity.shape
+    score = similarity[0].copy()
+    back = np.zeros((count, groups), dtype=int)
+    penalty = switch * (1 - np.eye(groups))
+    for i in range(1, count):
+        options = score[:, None] - penalty
+        back[i] = np.argmax(options, axis=0)
+        score = options[back[i], np.arange(groups)] + similarity[i]
+    path = [int(np.argmax(score))]
+    for i in range(count - 1, 0, -1):
+        path.append(int(back[i][path[-1]]))
+    return np.array(path[::-1])
+
+
+def regroup_speakers(turns: list, centers: np.ndarray, voices: np.ndarray, *, distance: float = REGROUP_DISTANCE,
+                     switch: float = REGROUP_SWITCH, minor: float = MINOR_SPEAKER, passes: int = REGROUP_PASSES) -> list:
+    """Speaker turns over the same speech as `turns`, relabelled from voice fingerprints taken at `centers`
+    (seconds, ascending; `voices` holds unit-length fingerprints, one per row)."""
+    if len(centers) < 2:
+        return list(turns)
+    from scipy.cluster.hierarchy import fcluster, linkage
+    labels = fcluster(linkage(voices, method="average", metric="cosine"), t=distance, criterion="distance") - 1
+    for _ in range(passes):
+        counts = np.bincount(labels)
+        kept = [group for group in range(len(counts)) if counts[group] >= minor * len(labels)] or [int(np.argmax(counts))]
+        centres = np.array([voices[labels == group].mean(axis=0) for group in kept])
+        centres /= np.linalg.norm(centres, axis=1, keepdims=True)
+        similarity = voices @ centres.T
+        labels = np.zeros(len(centers), dtype=int)
+        start = 0  # smoothed within each stretch of speech: a pause of over a second starts afresh
+        for i in range(1, len(centers) + 1):
+            if i == len(centers) or centers[i] - centers[i - 1] > VOICE_HOP + 0.85:
+                labels[start:i] = smooth_labels(similarity[start:i], switch) if len(kept) > 1 else 0
+                start = i
+    # each stretch of speech takes, moment by moment, the label of the nearest window
+    result = []
+    for start, end in speech_spans(turns):
+        inside = np.flatnonzero((centers >= start - VOICE_HOP) & (centers <= end + VOICE_HOP))
+        if not len(inside):
+            nearest = int(np.argmin(np.abs(centers - (start + end) / 2)))
+            result.append(Turn(start, end, int(labels[nearest])))
+            continue
+        edge = start
+        for a, b in zip(inside, inside[1:]):
+            if labels[a] != labels[b]:
+                middle = min(max((centers[a] + centers[b]) / 2, start), end)
+                if middle > edge:
+                    result.append(Turn(edge, middle, int(labels[a])))
+                edge = middle
+        if end > edge:
+            result.append(Turn(edge, end, int(labels[inside[-1]])))
+    return result
+
+
 def speaker_at(moment: float, turns: list):
     for turn in turns:
         if turn.start <= moment < turn.end:
@@ -540,6 +650,9 @@ class Engine:
             pieces = fill_gaps(pieces, readings, start - PARAKEET_LEAD, end + PARAKEET_LEAD)
             pieces = take_agreed(pieces, *readings)
             text = " ".join(word[0] for word in pieces)
+        if pieces and [word[0] for word in pieces] == text.split():
+            pieces = join_letters(pieces)
+            text = " ".join(word[0] for word in pieces)
         return text, "en", timed_words(text, pieces, start, end)
 
     @cached_property
@@ -611,6 +724,27 @@ class Engine:
         (model,) = self._require(SPEAKER_MODEL)
         return sherpa_onnx.SpeakerEmbeddingExtractor(
             sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model), num_threads=2))
+
+    def voice_windows(self, audio: np.ndarray, spans: list[tuple[float, float]]) -> tuple[np.ndarray, np.ndarray]:
+        """Unit-length voice fingerprints of VOICE_WINDOW seconds every VOICE_HOP seconds within the spans,
+        and the times they are centred on."""
+        centers, voices = [], []
+        shortest = SAMPLE_RATE // 2
+        for start, end in spans:
+            center = start + min(VOICE_HOP, (end - start) / 2)
+            while center <= end:
+                low, high = max(start, center - VOICE_WINDOW / 2), min(end, center + VOICE_WINDOW / 2)
+                piece = np.asarray(audio[round(low * SAMPLE_RATE):round(high * SAMPLE_RATE)], dtype=np.float32)
+                if len(piece) < shortest:
+                    piece = np.pad(piece, (0, shortest - len(piece)))
+                stream = self.embedder.create_stream()
+                stream.accept_waveform(SAMPLE_RATE, piece)
+                stream.input_finished()
+                vector = np.array(self.embedder.compute(stream), dtype=np.float32)
+                voices.append(vector / max(float(np.linalg.norm(vector)), 1e-9))
+                centers.append(center)
+                center += VOICE_HOP
+        return np.array(centers), np.array(voices).reshape(len(centers), -1)
 
     def voice_print(self, audio: np.ndarray, spans: list[tuple[float, float]], longest: float = 30.0) -> np.ndarray:
         """A unit-length voice embedding from up to `longest` seconds of the given spans, longest spans first."""
@@ -713,7 +847,10 @@ class Engine:
             if speakers and regions:
                 progress(0.1, "Separating speakers")
                 turns = self.diarizer.turns(audio)
-                if MINOR_SPEAKER > 0:
+                if REGROUP:
+                    centers, voices = self.voice_windows(audio, speech_spans(turns))
+                    turns = regroup_speakers(turns, centers, voices)
+                elif MINOR_SPEAKER > 0:
                     turns = merge_minor_speakers(turns, lambda spans: self.voice_print(heard, spans), MINOR_SPEAKER, MINOR_ALIKE)
                 regions = split_at_turns(regions, turns)
             regions = limit_length(regions, audio)

@@ -75,6 +75,14 @@ class RegroupTests(unittest.TestCase):
         self.assertEqual(regroup_speakers(turns, np.array([0.2]), np.array([[1.0, 0.0]])), turns)
 
 
+class VoiceWindowTests(unittest.TestCase):
+    def test_no_turns_gives_no_windows_and_keeps_the_turns(self):
+        engine = Engine.__new__(Engine)
+        centers, voices = engine.voice_windows(np.zeros(SAMPLE_RATE, dtype=np.float32), [])
+        self.assertEqual((len(centers), len(voices)), (0, 0))
+        self.assertEqual(regroup_speakers([], centers, voices), [])
+
+
 class SplitBySpeakerTests(unittest.TestCase):
     def words(self, *spans):
         return [Word(f"w{i}", start, end) for i, (start, end) in enumerate(spans)]

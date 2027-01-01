@@ -786,7 +786,9 @@ class Engine:
                 voices.append(vector / max(float(np.linalg.norm(vector)), 1e-9))
                 centers.append(center)
                 center += VOICE_HOP
-        return np.array(centers), np.array(voices).reshape(len(centers), -1)
+        if not centers:  # no speaker turns: nothing to fingerprint
+            return np.zeros(0), np.zeros((0, 0), dtype=np.float32)
+        return np.array(centers), np.stack(voices)
 
     def voice_print(self, audio: np.ndarray, spans: list[tuple[float, float]], longest: float = 30.0) -> np.ndarray:
         """A unit-length voice embedding from up to `longest` seconds of the given spans, longest spans first."""

@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Transcript Studio</title>
+  <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body{% if public %} class="public"{% endif %} data-api="{{ api }}">
+  <header class="bar">
+    <div class="brand"><img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="28" height="28"><span>Transcript Studio</span></div>
+    <div class="file" id="file-name"></div>
+    <div class="bar-actions" id="bar-actions" hidden>
+      <button class="ghost" id="undo" type="button" disabled title="Undo the last change">Undo</button>
+      <details class="menu" id="export-menu">
+        <summary class="button">Export</summary>
+        <div class="menu-panel">
+          <label>Format
+            <select id="export-format">
+              <option value="srt">SRT subtitles</option>
+              <option value="vtt">WebVTT subtitles</option>
+              <option value="txt">Plain text</option>
+              <option value="md">Markdown with summary</option>
+              <option value="json">JSON with word timings</option>
+            </select>
+          </label>
+          <label>Track <select id="export-track"></select></label>
+          <label class="check"><input type="checkbox" id="export-speakers" checked> Speaker names</label>
+          <label class="check"><input type="checkbox" id="export-events" checked> Sound events</label>
+          <button id="export-download" type="button">Download</button>
+        </div>
+      </details>
+      <button class="ghost" id="new-recording" type="button">New recording</button>
+    </div>
+  </header>
+
+  <main id="upload-view" class="upload-view">
+    <section class="upload-card">
+      <h1>Transcribe a video or recording</h1>
+      {% if public %}
+      <p class="lead">Speaker-labelled transcript with word timing and sound tags. Edit it, translate it, cut clips and download subtitles.</p>
+      <p class="privacy">Your file is processed on this server only, is not sent to any AI service, and is deleted {{ expiry }} after you stop using it. Don't upload anything you don't have the right to share.</p>
+      {% else %}
+      <p class="lead">Speaker-labelled transcript with word timing and sound tags, made on this server. Then ask the agent to summarise, fix names, add chapters, translate subtitles or cut clips.</p>
+      {% endif %}
+      <form id="upload-form">
+        <label class="drop" id="drop">
+          <input type="file" id="media" name="media" accept="video/*,audio/*,.mkv,.mov,.mp4,.webm,.m4a,.mp3,.wav,.flac,.ogg">
+          <img src="{{ url_for('static', filename='media.svg') }}" alt="" width="56" height="56">
+          <strong id="drop-label">Drop a file here or browse</strong>
+          <span>MP4, MOV, MKV, WebM, MP3, WAV, M4A and more, up to {{ max_upload }} and {{ max_length }}</span>
+        </label>
+        <div class="options">
+          <label>Spoken language
+            <select name="language" id="language">
+              <option value="">Detect automatically</option>
+              <option value="en">English</option><option value="es">Spanish</option><option value="fr">French</option>
+              <option value="de">German</option><option value="it">Italian</option><option value="pt">Portuguese</option>
+              <option value="nl">Dutch</option><option value="hi">Hindi</option><option value="te">Telugu</option>
+              <option value="ta">Tamil</option><option value="bn">Bengali</option><option value="ar">Arabic</option>
+              <option value="ru">Russian</option><option value="uk">Ukrainian</option><option value="pl">Polish</option>
+              <option value="tr">Turkish</option><option value="ja">Japanese</option><option value="ko">Korean</option>
+              <option value="zh">Chinese</option><option value="id">Indonesian</option><option value="vi">Vietnamese</option>
+            </select>
+          </label>
+          <label class="check"><input type="checkbox" id="speakers" checked> Separate speakers</label>
+        </div>
+        <button type="submit" id="start" disabled>Transcribe</button>
+        <p class="error" id="upload-error" role="alert"></p>
+      </form>
+      <div class="progress" id="progress" hidden>
+        <div class="progress-track"><div class="progress-fill" id="progress-fill"></div></div>
+        <p id="progress-label">Uploading…</p>
+        <button class="ghost" type="button" id="cancel">Cancel</button>
+      </div>
+    </section>
+  </main>
+
+  <main id="workspace" class="workspace" hidden>
+    <section class="pane media-pane">
+      <div class="player" id="player">
+        <video id="video" controls playsinline preload="metadata" hidden></video>
+        <audio id="audio" controls preload="metadata" hidden></audio>
+        <p class="live-caption" id="live-caption" aria-live="off"></p>
+      </div>
+      <div class="card" id="summary-card" hidden>
+        <h2>Summary</h2>
+        <div class="rich" id="summary"></div>
+      </div>
+      <div class="card" id="chapters-card" hidden>
+        <h2>Chapters</h2>
+        <ol class="chapters" id="chapters"></ol>
+      </div>
+      <div class="card">
+        <h2>Clips</h2>
+        <div class="clip-form">
+          <button class="ghost small" type="button" id="clip-start">Set start</button>
+          <span id="clip-range">0:00 – 0:00</span>
+          <button class="ghost small" type="button" id="clip-end">Set end</button>
+          <button class="small" type="button" id="clip-make">Cut clip</button>
+        </div>
+        <ul class="clips" id="clips"></ul>
+        <p class="hint" id="clip-hint">Or ask the agent for the best moments.</p>
+      </div>
+      <div class="card" id="translate-card" hidden>
+        <h2>Translate</h2>
+        <div class="clip-form">
+          <select id="translate-language" aria-label="Translate into"></select>
+          <button class="small" type="button" id="translate-start">Translate</button>
+        </div>
+        <p class="hint" id="translate-status" aria-live="polite">Made on this server, free. Then choose it under Show, or under Export, Track.</p>
+        <label class="show-track" id="show-track-label" hidden>Show
+          <select id="show-track"></select>
+        </label>
+      </div>
+    </section>
+
+    <section class="pane transcript-pane">
+      <div class="transcript-head">
+        <div class="speakers" id="speakers-list"></div>
+        <input type="search" id="search" placeholder="Search transcript" aria-label="Search transcript">
+      </div>
+      <p class="stats" id="stats"></p>
+      <ol class="segments" id="segments"></ol>
+    </section>
+
+    <aside class="pane chat-pane">
+      <div class="chat-head">
+        <h2>Agent</h2>
+        <button class="ghost small" type="button" id="chat-stop" hidden>Stop</button>
+      </div>
+      <div class="chat-log" id="chat-log" aria-live="polite">
+        <div class="chat-empty" id="chat-empty">
+          <p>Ask about the recording, or try:</p>
+          <div class="suggestions">
+            <button type="button" class="chip">Summarise this recording and add chapters</button>
+            <button type="button" class="chip">Fix misheard names and punctuation</button>
+            <button type="button" class="chip">Who are the speakers? Name them if the recording says</button>
+            <button type="button" class="chip">Translate the subtitles to Spanish</button>
+            <button type="button" class="chip">Cut the most quotable 30-second clip</button>
+          </div>
+        </div>
+      </div>
+      <p class="notice" id="agent-missing" hidden>The agent is not set up on this server yet. See <em>Set up the agent</em> in the README.</p>
+      <form class="chat-form" id="chat-form">
+        <textarea id="chat-input" rows="2" placeholder="Ask the agent…" aria-label="Message the agent"></textarea>
+        <button type="submit" id="chat-send">Send</button>
+      </form>
+    </aside>
+  </main>
+
+  <template id="segment-template">
+    <li class="segment">
+      <div class="segment-meta">
+        <button class="time" type="button"></button>
+        <select class="speaker-select" aria-label="Speaker"></select>
+      </div>
+      <p class="segment-text" spellcheck="true"></p>
+      <p class="segment-translation" hidden></p>
+    </li>
+  </template>
+
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>

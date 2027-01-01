@@ -143,7 +143,7 @@ It writes `transcript_studio/dist/space/` (and a zip of it) with the Dockerfile,
 curl -fsSL https://raw.githubusercontent.com/VishwaPrerepa/Video-Transcript-Studio/main/transcript_studio/deploy/server.sh | sudo bash
 ```
 
-It adds 8 GB of swap (the translation model's one-time conversion peaks at about 7 GB), installs Docker, builds the image, and serves the site with a free HTTPS certificate from [Caddy](https://caddyserver.com/) at an address made from the server's IP, such as `https://203-0-113-7.sslip.io`. Both restart with the server. Running it again updates the site; passing a front-door address (`... | sudo bash -s -- https://name.vercel.app`) lets that address use the site. The image sets `TRANSCRIPT_PRELOAD=1`, which loads the English, speaker, sound and translation models at start (about 2.4 GB), so the first visitor does not wait for them.
+It adds swap (8 GB, or 2 GB on a machine with 8 GB of memory: the translation model's one-time conversion peaks at about 7 GB), installs Docker, builds the image, and serves the site with a free HTTPS certificate from [Caddy](https://caddyserver.com/) at an address made from the server's IP, such as `https://203-0-113-7.sslip.io`. Both restart with the server. Running it again updates the site (it needs about 10 GB of free disk, and stops without touching the running site if there is less); passing a front-door address (`... | sudo bash -s -- https://name.vercel.app`) lets that address use the site. The image sets `TRANSCRIPT_PRELOAD=1`, which loads the English, speaker, sound and translation models at start (about 2.4 GB), so the first visitor does not wait for them.
 
 ### A Vercel address
 

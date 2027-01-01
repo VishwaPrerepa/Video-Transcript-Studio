@@ -14,8 +14,11 @@ REPO="https://github.com/VishwaPrerepa/Video-Transcript-Studio.git"
 CODE=/opt/video-transcript-studio
 
 echo "== Swap: extra memory on disk for the one-time model conversion (about 7 GB at its peak)"
+# 8 GB on a machine with less than 8 GB of memory; 2 GB is enough with 8 GB (it left more disk for updates).
+SWAP=8G
+[ "$(awk '/MemTotal/ {print $2}' /proc/meminfo)" -ge 7500000 ] && SWAP=2G
 if [ -z "$(swapon --show --noheadings)" ]; then
-    fallocate -l 8G /swapfile
+    fallocate -l "$SWAP" /swapfile
     chmod 600 /swapfile
     mkswap /swapfile
     swapon /swapfile
@@ -44,6 +47,14 @@ else
 fi
 
 echo "== Building the site (10 to 30 minutes: it downloads and checks about 3 GB of models)"
+# An update holds the old image and the new one at once: the models are downloaded again whenever the
+# code they depend on changes. Stop before the build rather than fill the disk halfway through it.
+FREE_GB=$(df --output=avail -BG /var/lib | tail -1 | tr -dc 0-9)
+if [ "$FREE_GB" -lt 10 ]; then
+    echo "Only ${FREE_GB} GB of disk is free; the build needs about 10 GB. The running site was not changed." >&2
+    echo "Free space with: sudo docker image prune -af (and a smaller /swapfile), then run this again." >&2
+    exit 1
+fi
 docker build -t video-transcript-studio -f "$CODE/transcript_studio/deploy/Dockerfile" "$CODE"
 
 IP="${PUBLIC_IP:-$(curl -fsS https://checkip.amazonaws.com)}"

@@ -442,10 +442,15 @@ def smooth_labels(similarity: np.ndarray, switch: float) -> np.ndarray:
     return np.array(path[::-1])
 
 
-def regroup_speakers(turns: list, centers: np.ndarray, voices: np.ndarray, *, distance: float = REGROUP_DISTANCE,
-                     switch: float = REGROUP_SWITCH, minor: float = REGROUP_MINOR, passes: int = REGROUP_PASSES) -> list:
+def regroup_speakers(turns: list, centers: np.ndarray, voices: np.ndarray, *, distance: float | None = None,
+                     switch: float | None = None, minor: float | None = None, passes: int | None = None) -> list:
     """Speaker turns over the same speech as `turns`, relabelled from voice fingerprints taken at `centers`
-    (seconds, ascending; `voices` holds unit-length fingerprints, one per row)."""
+    (seconds, ascending; `voices` holds unit-length fingerprints, one per row). Settings left out are the
+    REGROUP_ constants, read at each call."""
+    distance = REGROUP_DISTANCE if distance is None else distance
+    switch = REGROUP_SWITCH if switch is None else switch
+    minor = REGROUP_MINOR if minor is None else minor
+    passes = REGROUP_PASSES if passes is None else passes
     if len(centers) < 2:
         return list(turns)
     from scipy.cluster.hierarchy import fcluster, linkage

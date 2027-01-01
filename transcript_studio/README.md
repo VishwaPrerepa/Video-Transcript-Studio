@@ -199,17 +199,19 @@ Still wrong, on the held-out set:
 
 ### Quick replies: speakers regrouped by voice
 
-sherpa-onnx's speaker separator first cuts speech into turns and then groups the turns by voice. When two people reply to each other within a few seconds ("Ready?" "Almost." "Okay, go."), one turn can hold both, its voice fingerprint is a blend, and a whole exchange goes to one speaker. So the app now also fingerprints the speech in 1-second windows every 0.25 s, groups the windows by voice (average-linkage clustering of cosine distances, stopping at 0.78), drops groups with under 6% of the windows, and gives each window the closest group, smoothed with a cost of 0.1 per change so a label does not flicker (Viterbi), twice over. The speech times stay those of the separator; only who speaks changes. It adds about 2.6 seconds per minute of audio on two threads.
+sherpa-onnx's speaker separator first cuts speech into turns and then groups the turns by voice. When two people reply to each other within a few seconds ("Ready?" "Almost." "Okay, go."), one turn can hold both, its voice fingerprint is a blend, and a whole exchange goes to one speaker. So the app also fingerprints the speech in 1-second windows every 0.25 s, groups the windows by voice (average-linkage clustering of cosine distances, stopping at 0.78), drops groups with under 4% of the windows, and gives each window the closest group, smoothed with a cost of 0.1 per change so a label does not flicker (Viterbi), twice over. The speech is still read in the stretches the separator's turns give, so the speech model keeps its context and writes the same words; each line is then split by its words' times where the regrouped speaker changes (a run under 0.4 s joins its neighbour). It adds about 2.6 seconds per minute of audio on two threads.
 
-It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.0: debates, talk shows and news with human speaker labels), on 60 practice recordings of 2 to 6 speakers and up to 6 minutes; window length (1, 1.5, 2 s), step and the stopping distance (0.5 to 0.85) were swept there, and the middle of the best range was taken. A first idea, relabelling windows against the separator's own speakers, gained less (4.17% to 3.23% on practice), because a blended turn gives a blended voice to compare with. "Wrong person" is the share of speech given to the wrong speaker (confusion); speaker time wrong (DER) also counts missed and extra speech. Then, once, on held-out data:
+It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.0: debates, talk shows and news with human speaker labels): 60 practice recordings of 2 to 6 speakers, up to 6 minutes each, plus its 17 practice one-speaker recordings and, for the 4% share, the 8 practice meetings. Window length (1, 1.5, 2 s), the stopping distance (0.5 to 0.85) and the share (2% to 15%) were swept there, and the middle of the best range was taken; 4% changed nothing on the meetings and split no practice one-speaker recording that 6% did not. Two ideas lost on practice: relabelling windows against the separator's own speakers (4.17% to 3.23%, against 1.91%), because a blended turn gives a blended voice to compare with; and cutting the audio at every regrouped change before reading it, which gave the speech model shorter stretches and, on a real phone recording, worse words. "Wrong person" is the share of speech given to the wrong speaker; speaker time wrong (DER) also counts missed and extra speech. Then, once, on held-out data:
 
 | Held out | Wrong person: before | Now | Gain (95% range) | Right speaker count |
 | --- | --- | --- | --- | --- |
-| 48 VoxConverse recordings, 2 to 6 speakers | 5.75% | **2.71%** | 3.0 points (1.4 to 4.7) | 22 → **27** of 48 |
-| 9 VoxConverse recordings, one speaker | 6.0% | **0.0%** | | 7 → **9** of 9 |
-| 30 AMI meetings (speakers only) | 9.34% | **3.28%** | 6.1 points (3.5 to 9.0) | 11 → **15** of 30 |
+| 48 VoxConverse recordings, 2 to 6 speakers | 5.75% | **2.00%** | 3.8 points (2.1 to 5.4) | 22 → **32** of 48 |
+| 9 VoxConverse recordings, one speaker | 6.0% | **1.9%** | | 7 → **8** of 9 |
+| 30 AMI meetings (speakers only) | 9.34% | **3.01%** | 6.3 points (3.8 to 9.1) | 11 → **18** of 30 |
 
-Through the whole app, on the 92 held-out benchmark recordings: speaker time wrong 13.4% to **9.3%** (95% range of the gain: 2.1 to 6.3 points), right speaker count 72 to **76** of 86, word error unchanged (2.4%). On the 17 practice one-speaker recordings it split one voice once (0.06% of their speech). The separator's turns still decide where speech is; two people talking at the same moment still get one speaker.
+WHOLEAPP
+
+When the count is wrong, it is usually too low: quiet people with little to say are merged into someone else. On the practice one-speaker recordings it split one voice once (0.06% of their speech), and one held-out one-speaker recording got a second speaker. Two people talking at the same moment still get one speaker.
 
 ### Real meetings
 

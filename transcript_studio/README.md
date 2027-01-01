@@ -133,6 +133,16 @@ python transcript_studio/deploy/make_space.py
 
 It writes `transcript_studio/dist/space/` (and a zip of it) with the Dockerfile, a `README.md` whose header configures a Hugging Face Docker Space (`sdk: docker`, `app_port: 7860`), and the app without its tests and agent files. Create a Docker Space, upload the folder's contents, and the Space builds and starts the site. Any host that builds a Dockerfile works the same way.
 
+### Your own server
+
+`deploy/server.sh` sets the site up on a fresh Ubuntu 24.04 server with at least 4 GB of memory (AWS EC2, Oracle Cloud or any other host). Open TCP ports 80 and 443 in the host's firewall, then run on the server:
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/VishwaPrerepa/Video-Transcript-Studio/main/transcript_studio/deploy/server.sh | sudo bash
+```
+
+It adds 8 GB of swap (the translation model's one-time conversion peaks at about 7 GB), installs Docker, builds the image, and serves the site with a free HTTPS certificate from [Caddy](https://caddyserver.com/) at an address made from the server's IP, such as `https://203-0-113-7.sslip.io`. Both restart with the server. Running it again updates the site; passing a front-door address (`... | sudo bash -s -- https://name.vercel.app`) lets that address use the site. The image sets `TRANSCRIPT_PRELOAD=1`, which loads the English, speaker, sound and translation models at start (about 2.4 GB), so the first visitor does not wait for them.
+
 ### A Vercel address
 
 Vercel can't run the server itself: its functions are capped well below the 2 to 3 GB of memory and the minutes of work a recording needs. It can be the site's front door, though, with the server running on a Space:

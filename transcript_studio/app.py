@@ -14,7 +14,7 @@ from flask import Flask, Response, jsonify, render_template, request, send_file
 from werkzeug.middleware.proxy_fix import ProxyFix
 
 from .agent import AgentSettings, Conversation
-from .media import MediaError, cut_clip, describe_length
+from .media import SAMPLE_RATE, MediaError, cut_clip, describe_length
 from .transcribe import local_engine
 from .transcript import Transcript, TranscriptError
 from .translate import LANGUAGES, TranslationError, Translator, code
@@ -52,6 +52,28 @@ engine.max_seconds = MAX_MINUTES * 60
 translator = Translator(engine.models, engine.threads)
 worker = ThreadPoolExecutor(max_workers=1)
 jobs_lock = Lock()
+
+
+def preload() -> None:
+    """Load the models most recordings need (English, speakers, sounds, translation), so the first visitor
+    does not wait for them. It runs on the job worker, so a recording uploaded meanwhile waits its turn."""
+    import numpy as np
+    try:
+        if engine.parakeet:
+            engine.english_reader
+            engine.identifier
+        engine.diarizer.turns(np.zeros(SAMPLE_RATE, dtype=np.float32))
+        engine.tagger
+        if translator.available:
+            with translator.lock:
+                translator._load()
+    except Exception as error:  # a model that fails to load is reported again when a recording needs it
+        app.logger.warning("Preloading the models failed: %s", error)
+
+
+# TRANSCRIPT_PRELOAD=1 loads the models at start (the public image sets it).
+if os.environ.get("TRANSCRIPT_PRELOAD") == "1":
+    worker.submit(preload)
 
 
 def anthropic_client():

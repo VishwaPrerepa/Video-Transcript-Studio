@@ -246,6 +246,33 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class PreloadTests(unittest.TestCase):
+    def test_preload_touches_each_model_and_survives_a_failure(self):
+        loaded = []
+
+        class Engine:
+            parakeet = True
+            english_reader = property(lambda self: loaded.append("english"))
+            identifier = property(lambda self: loaded.append("identifier"))
+            tagger = property(lambda self: loaded.append("tagger"))
+
+            class diarizer:
+                @staticmethod
+                def turns(audio):
+                    loaded.append("speakers")
+
+        with patch.object(server, "engine", Engine()), \
+                patch.object(server.Translator, "available", new=True), \
+                patch.object(server.translator, "_load", side_effect=lambda: loaded.append("translation")):
+            server.preload()
+        self.assertEqual(loaded, ["english", "identifier", "speakers", "tagger", "translation"])
+        with patch.object(server, "engine", Engine()), \
+                patch.object(server.Translator, "available", new=True), \
+                patch.object(server.translator, "_load", side_effect=RuntimeError("broken")), \
+                self.assertLogs(server.app.logger, "WARNING"):
+            server.preload()
+
+
 class PublicModeTests(unittest.TestCase):
     """A public site never runs the agent and holds each visitor to one recording at a time."""
 

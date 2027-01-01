@@ -2,7 +2,7 @@
 
 Upload a video or recording and get an editable transcript with speakers, word timing and sound tags, then translate it and download subtitles. Everything runs on the website's own server with open models: recordings are not sent to any AI service.
 
-**Live site:** link coming soon. If the site is ever down, everything it does is described and measured here.
+**Live site: [video-transcript-studio.vercel.app](https://video-transcript-studio.vercel.app)**. If the site is ever down, everything it does is described and measured here.
 
 ## What it does
 

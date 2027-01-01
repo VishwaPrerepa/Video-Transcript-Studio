@@ -13,8 +13,9 @@ import numpy as np
 
 from . import transcribe
 from .media import SAMPLE_RATE, MediaError, decode_audio
+from .transcript import Word
 from . import transcribe as transcribe_module
-from .transcribe import (SPEAKER_MODEL, SPEAKER_THRESHOLD, Engine, SpeakerSeparator, align_words, find_turns, fill_gaps, take_agreed, parakeet_words, clean_text, limit_length, merge_close, merge_minor_speakers, regroup_speakers, smooth_labels, speech_spans, join_letters, Turn, sound_spans, speaker_for,
+from .transcribe import (SPEAKER_MODEL, SPEAKER_THRESHOLD, Engine, SpeakerSeparator, align_words, find_turns, fill_gaps, take_agreed, parakeet_words, clean_text, limit_length, merge_close, merge_minor_speakers, regroup_speakers, smooth_labels, speech_spans, join_letters, split_by_speaker, Turn, sound_spans, speaker_for,
                          split_at_turns, widen)
 
 
@@ -72,6 +73,28 @@ class RegroupTests(unittest.TestCase):
     def test_too_few_windows_keep_the_turns(self):
         turns = [Turn(0.0, 0.4, 3)]
         self.assertEqual(regroup_speakers(turns, np.array([0.2]), np.array([[1.0, 0.0]])), turns)
+
+
+class SplitBySpeakerTests(unittest.TestCase):
+    def words(self, *spans):
+        return [Word(f"w{i}", start, end) for i, (start, end) in enumerate(spans)]
+
+    def test_a_line_splits_where_the_speaker_changes(self):
+        turns = [Turn(0.0, 2.0, 0), Turn(2.0, 4.0, 1)]
+        words = self.words((0.1, 0.5), (0.6, 1.0), (1.1, 1.9), (2.1, 2.6), (2.7, 3.5))
+        parts = split_by_speaker(words, turns)
+        self.assertEqual([(speaker, [w.text for w in part]) for speaker, part in parts],
+                         [(0, ["w0", "w1", "w2"]), (1, ["w3", "w4"])])
+
+    def test_a_single_short_word_is_not_a_reply(self):
+        turns = [Turn(0.0, 1.5, 0), Turn(1.5, 1.8, 1), Turn(1.8, 4.0, 0)]
+        words = self.words((0.1, 0.7), (0.8, 1.4), (1.5, 1.75), (1.9, 2.5), (2.6, 3.2))
+        self.assertEqual([(speaker, len(part)) for speaker, part in split_by_speaker(words, turns)], [(0, 5)])
+
+    def test_words_between_turns_take_the_nearest(self):
+        turns = [Turn(0.0, 1.0, 0), Turn(3.0, 4.0, 1)]
+        words = self.words((0.2, 0.8), (1.1, 1.5), (2.6, 2.9), (3.1, 3.9))
+        self.assertEqual([(speaker, len(part)) for speaker, part in split_by_speaker(words, turns)], [(0, 2), (1, 2)])
 
 
 class LetterTests(unittest.TestCase):

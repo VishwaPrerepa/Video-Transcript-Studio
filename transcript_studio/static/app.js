@@ -72,7 +72,7 @@ $("upload-form").addEventListener("submit", (event) => {
   $("upload-error").textContent = "";
   const form = new FormData();
   form.append("media", file);
-  form.append("language", $("language").value);
+  form.append("language", $("language") ? $("language").value : "");
   form.append("speakers", $("speakers").checked ? "1" : "0");
   $("upload-form").hidden = true;
   $("progress").hidden = false;

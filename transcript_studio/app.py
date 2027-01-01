@@ -176,7 +176,8 @@ def allow_front_door(response):
 @app.get("/")
 def index():
     upload = f"{MAX_UPLOAD_MB // 1024} GB" if MAX_UPLOAD_MB % 1024 == 0 else f"{MAX_UPLOAD_MB} MB"
-    page = render_template("index.html", public=PUBLIC, max_length=describe_length(MAX_MINUTES * 60),
+    page = render_template("index.html", public=PUBLIC, english_only=engine.english_only,
+                           max_length=describe_length(MAX_MINUTES * 60),
                            max_upload=upload, expiry=describe_length(EXPIRY), api=API_ORIGIN)
     return page, 200, {"Cache-Control": "no-store"}
 

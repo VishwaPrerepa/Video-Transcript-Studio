@@ -123,9 +123,11 @@ Public mode is for a site anyone can open. Set `TRANSCRIPT_PUBLIC=1` and the app
 * tells visitors on the upload page that their file stays on the server and is not sent to any AI service;
 * keeps free translation on, since it runs on the server, with at most 3 languages per transcript (`TRANSCRIPT_MAX_TRANSLATIONS`).
 
+`TRANSCRIPT_ENGLISH_ONLY=1` (set in the Docker image) transcribes English speech only. English is the only language measured to this app's standard on talks, meetings and noisy recordings, and a wrong transcript in another language is worse than none, so the upload page has no language menu and a recording that is not mostly English is refused with "No English speech was heard in this recording". See [The English-only check](#the-english-only-check) for how often it is right.
+
 Each limit has a setting: `TRANSCRIPT_COOLDOWN_SECONDS`, `TRANSCRIPT_MAX_UPLOAD_MB`, `TRANSCRIPT_MAX_MINUTES`, `TRANSCRIPT_EXPIRY_MINUTES`, `TRANSCRIPT_MAX_WAITING` and `TRANSCRIPT_MAX_JOBS`. Behind a hosting proxy, set `TRANSCRIPT_PROXIES` to the number of proxies in front of the app (the image sets 1); if every visitor is told they already have a recording in progress, the number is too low.
 
-`deploy/Dockerfile` builds a public image: Ubuntu 24.04, FFmpeg, Parakeet for English and Whisper turbo for other languages, and the translation model (converted in a build stage of its own, so PyTorch stays out of the image), with the models downloaded and hash-checked at build time, two speech-model threads, gunicorn with one process on port 7860, running as user id 1000. To make the folder a hosting service needs:
+`deploy/Dockerfile` builds a public, English-only image: Ubuntu 24.04, FFmpeg, Parakeet for English (Whisper turbo and IndicConformer are still installed, for `TRANSCRIPT_ENGLISH_ONLY=0`), and the translation model (converted in a build stage of its own, so PyTorch stays out of the image), with the models downloaded and hash-checked at build time, two speech-model threads, gunicorn with one process on port 7860, running as user id 1000. To make the folder a hosting service needs:
 
 ```sh
 python transcript_studio/deploy/make_space.py
@@ -236,6 +238,19 @@ IndicConformer's lead over IndicASR is 4.9 points of characters (95% range 4.4 t
 
 The language check: Whisper base named Telugu for 66% of single practice clips (Malayalam 14%, never English). So when the five longest stretches are not mostly English, up to 12 vote, and Telugu wins when it has the most votes (a tie included).
 
+### The English-only check
+
+The check is Whisper base's language identification on the five longest stretches of speech; at least 60% must be heard as English. Measured by running the app's own steps up to the check, with practice sets to choose the rule and held-out sets to test it:
+
+| Held-out recordings | Accepted as English |
+| --- | --- |
+| 87 full test recordings with speech (clear, noisy, several speakers; 5 had no speech and were already refused as silent) | **87 (100%)** |
+| 435 People's Speech clips, mostly 2 to 15 seconds | 426 (97.9%) |
+| 390 AMI meeting snippets, mostly 1 to 6 seconds, far-field and overlapping | 344 (88.2%) |
+| 450 FLEURS clips in Telugu, Tamil, Kannada, Malayalam, Hindi, Spanish, French, German and Chinese (50 each) | 1 (0.2%, Telugu) |
+
+On the practice sets the share needed (40% to 100%) changed nothing, because most short clips have a single stretch and so a single vote. The weak spot is very short, noisy English: a snippet of a few seconds has one vote, and a wrong vote refuses it. Recordings mixing English with another language (such as Telugu with English words) were not measured; one such 8-second video was refused.
+
 ### Whisper's letters in other scripts
 
 sherpa-onnx returns each of Whisper's word pieces already turned into text, and a piece that holds only part of a letter comes back empty. In scripts whose letters take several bytes, letters went missing: Telugu came out blank, and Hindi lost most vowel signs ("से मंलार को काना" for "इसे मंगलवार को काटना"). sherpa-onnx also lets Whisper write only about 6 pieces per second of audio, so sentences in those scripts stopped early. Whisper is now given its pieces written as hex, the app joins their bytes before reading them as text, and a region that uses nearly all of its pieces is read again with up to 10 seconds of silence after it, which raises the limit (later regions of the same recording get the silence at once). Measured with Whisper turbo on FLEURS practice sentences:
@@ -270,6 +285,7 @@ Speed, on two CPU threads in the Docker image: a 3-minute English video (422 wor
 
 ## Limits
 
+* The public site transcribes English only (see above). About one in ten very short (under ~6 seconds), noisy English clips is wrongly refused; longer recordings were all accepted.
 * English word times come from Parakeet, in 80 ms steps. On the 30 held-out meetings, measured against AMI's own word times, a word's start was typically 0.055 s off (98% within 0.25 s), against 0.27 s (48%) for the earlier estimate, and 96% of highlighted words overlap the spoken word, against 51%. Whisper's ONNX export returns no timestamps, so in other languages each word gets a share of the voiced audio in its region (at most 20 seconds, cut at pauses) in proportion to its length: close enough for captions, not for frame-exact editing.
 * Speaker separation can merge similar voices or split one voice, especially with crosstalk or music. In real four-person meetings it usually finds 3 or 5 speakers instead of 4. Reassign segments in the editor or ask the agent.
 * The speech models can mishear names and rare terms, and occasionally write text for noise. Regions that the sound tagger does not hear as a voice, such as laughter, an animal or a noisy room, lose their text and can be tagged as a sound instead. Text that is only laughter ("Ha ha ha") becomes a (laughter) tag. The agent's "Fix misheard names and punctuation" works best when you tell it the correct names.

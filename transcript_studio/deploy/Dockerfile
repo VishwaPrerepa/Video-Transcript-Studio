@@ -31,6 +31,7 @@ ENV PATH=/home/ubuntu/venv/bin:$PATH \
     TRANSCRIPT_THREADS=2 \
     TRANSCRIPT_PUBLIC=1 \
     TRANSCRIPT_PRELOAD=1 \
+    TRANSCRIPT_ENGLISH_ONLY=1 \
     TRANSCRIPT_PROXIES=1
 
 COPY --chown=ubuntu transcript_studio/requirements.txt transcript_studio/

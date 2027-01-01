@@ -6,10 +6,10 @@ Upload a video or recording and get an editable transcript with speakers, word t
 
 ## What it does
 
-* **Transcribes** English with NVIDIA's Parakeet, fine-tuned here on talks and meetings; Telugu with AI4Bharat's IndicConformer; and about 99 other languages with Whisper.
+* **Transcribes** English with NVIDIA's Parakeet, fine-tuned here on talks and meetings. The live site is English-only: it refuses other languages rather than risk a wrong transcript, because English is the only language tested to this standard. (The code also has Telugu with AI4Bharat's IndicConformer and about 99 languages with Whisper, off by default on the site.)
 * **Separates speakers**, times every word and tags sounds such as laughter, applause and music.
 * **Edits**: fix a line, rename or reassign a speaker, undo, search, and cut clips.
-* **Translates** between 100 languages for free on the server (Meta's M2M100), shown under each line.
+* **Translates** the English transcript into 100 languages for free on the server (Meta's M2M100), shown under each line.
 * **Exports** subtitles (SRT, WebVTT), text, Markdown or JSON, in the original language or a translation.
 
 ## Results

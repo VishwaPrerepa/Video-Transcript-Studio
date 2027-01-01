@@ -47,6 +47,11 @@ ENGLISH_SHARE = 0.6  # Parakeet is used when at least this share of them is hear
 # and when the five longest regions are not mostly English, up to TELUGU_SAMPLES of them vote: drawing from
 # those clips, Telugu would lose a vote of 5 regions 4.8% of the time, and of 12 regions 0.7%.
 TELUGU_SAMPLES = 12
+# English-only mode (TRANSCRIPT_ENGLISH_ONLY=1, the public site): only English has been measured to the app's
+# standard, so a recording that is not mostly English is refused rather than transcribed badly.
+ENGLISH_ONLY_SHARE = ENGLISH_SHARE  # share of the longest regions that must be heard as English
+NOT_ENGLISH = ("No English speech was heard in this recording. Video Transcript Studio only transcribes English "
+               "for now, because English is the only language it has been tested on.")
 TELUGU = "indicconformer-te"  # model folder
 # sherpa-onnx hands back Whisper's word pieces already turned into text, and a piece that holds part of a
 # letter comes back empty: Telugu came out blank, and Hindi and Tamil lost letters. Whisper is given its
@@ -450,7 +455,7 @@ class Engine:
     """CPU transcription service. One recording is processed at a time."""
 
     def __init__(self, models: Path, whisper: str = "large-v3", threads: int = 4, parakeet: bool = True, telugu: bool = True,
-                 review: bool = False):
+                 review: bool = False, english_only: bool = False):
         if whisper not in WHISPER_MODELS:
             raise ValueError(f"Choose a Whisper model from {', '.join(WHISPER_MODELS)}.")
         self.models = Path(models)
@@ -459,6 +464,7 @@ class Engine:
         self.telugu = telugu  # read Telugu with IndicConformer; False leaves Telugu to Whisper
         self.whisper_tail = False  # this recording's script needs silence after each region (see WHISPER_TAIL)
         self.review = review and parakeet  # Whisper and Cohere fill words Parakeet missed (English only)
+        self.english_only = english_only and parakeet  # refuse recordings that are not mostly English
         self.threads = threads
         self.max_seconds = MAX_SECONDS
         self.lock = Lock()
@@ -711,8 +717,16 @@ class Engine:
                     turns = merge_minor_speakers(turns, lambda spans: self.voice_print(heard, spans), MINOR_SPEAKER, MINOR_ALIKE)
                 regions = split_at_turns(regions, turns)
             regions = limit_length(regions, audio)
+            if self.english_only:
+                language = ""  # always checked: the menu is hidden, and a request could still name a language
             english, telugu = language == "en", language == "te"
-            if (self.parakeet or self.telugu) and regions and not language:
+            if self.english_only and regions:
+                progress(0.22, "Checking the language")
+                votes = Counter(self.language_votes(heard, regions))
+                if votes["en"] / max(votes.total(), 1) < ENGLISH_ONLY_SHARE:
+                    raise MediaError(NOT_ENGLISH)
+                english = True
+            elif (self.parakeet or self.telugu) and regions and not language:
                 progress(0.22, "Detecting language")
                 votes = Counter(self.language_votes(heard, regions))
                 english = votes["en"] / max(votes.total(), 1) >= ENGLISH_SHARE
@@ -774,5 +788,6 @@ def local_engine() -> Engine:
     parakeet = os.environ.get("TRANSCRIPT_PARAKEET", "1") != "0"
     telugu = os.environ.get("TRANSCRIPT_TELUGU", "1") != "0"
     review = os.environ.get("TRANSCRIPT_REVIEW", "0") == "1"
+    english_only = os.environ.get("TRANSCRIPT_ENGLISH_ONLY", "0") == "1"
     return Engine(models, os.environ.get("TRANSCRIPT_WHISPER", "large-v3"), threads=max(1, threads), parakeet=parakeet,
-                  telugu=telugu, review=review)
+                  telugu=telugu, review=review, english_only=english_only)

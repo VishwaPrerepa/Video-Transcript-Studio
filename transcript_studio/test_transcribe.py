@@ -264,11 +264,12 @@ class EngineTests(unittest.TestCase):
                          [("speech", "Words at 0."), ("event", "(laughter)"), ("speech", "Words at 7.")])
         self.assertAlmostEqual(transcript.segments[1].start, 4.0, delta=0.3)
 
-    def route(self, language: str, share: float, votes: list[str] | None = None) -> tuple[list[str], list[str]]:
+    def route(self, language: str, share: float, votes: list[str] | None = None,
+              english_only: bool = False) -> tuple[list[str], list[str]]:
         """Which reader each region went to, and which languages Whisper was set to. `share` of five votes
         are English; `votes` gives them all instead."""
         votes = votes or ["en"] * round(share * 5) + ["fr"] * (5 - round(share * 5))
-        engine = Engine(Path("/nonexistent"), "base", parakeet=True)
+        engine = Engine(Path("/nonexistent"), "base", parakeet=True, english_only=english_only)
         used, whisper_languages = [], []
         with TemporaryDirectory() as folder, \
                 patch.object(Engine, "speech_regions", lambda self, audio: [(0.0, 3.0)]), \
@@ -290,6 +291,18 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(self.route("", 0.4), (["identify", "identify", "whisper"], [""]))
         self.assertEqual(self.route("en", 0.0), (["parakeet"], []))  # a chosen language is not checked
         self.assertEqual(self.route("fr", 1.0), (["whisper"], ["fr"]))
+
+    def test_english_only_refuses_recordings_that_are_not_mostly_english(self):
+        self.assertEqual(self.route("", 0.8, english_only=True), (["identify", "parakeet"], []))
+        self.assertEqual(self.route("", 0.6, english_only=True), (["identify", "parakeet"], []))
+        for language, votes in (("", ["en", "en", "te", "te", "ml"]), ("", ["te", "te", "te", "te", "te"]),
+                                ("en", ["fr"] * 5), ("te", ["te"] * 5)):  # a chosen language is checked too
+            with self.subTest(language=language, votes=votes):
+                with self.assertRaisesRegex(MediaError, "No English speech"):
+                    self.route(language, 0, votes, english_only=True)
+
+    def test_english_only_needs_parakeet(self):
+        self.assertFalse(Engine(Path("/nonexistent"), "base", parakeet=False, english_only=True).english_only)
 
     def test_telugu_goes_to_indicconformer_when_it_wins_the_vote(self):
         self.assertEqual(self.route("", 0, ["te", "te", "ml", "te", "en"]), (["identify", "identify", "indicconformer"], []))

@@ -48,6 +48,13 @@ class AppTests(unittest.TestCase):
         with self.client.get("/assets/app.js") as script:
             self.assertEqual(script.status_code, 200)
 
+    def test_english_only_page_has_no_language_menu(self):
+        self.assertIn(b'id="language"', self.client.get("/").data)
+        with patch.object(server.engine, "english_only", True):
+            page = self.client.get("/").data
+        self.assertNotIn(b'id="language"', page)
+        self.assertIn(b"English speech only", page)
+
     def test_front_door_pages_reach_the_api(self):
         front, server_address = "https://studio.example.app", "https://transcripts.example.space"
         with patch.object(server, "ALLOW_ORIGINS", {front}), patch.object(server, "API_ORIGIN", server_address):

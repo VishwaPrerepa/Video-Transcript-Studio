@@ -481,6 +481,42 @@ def regroup_speakers(turns: list, centers: np.ndarray, voices: np.ndarray, *, di
     return result
 
 
+SHORTEST_PART = 0.4  # seconds: a shorter run of words is not split off as another speaker's line
+
+
+def split_by_speaker(words: list, turns: list) -> list[tuple[object, list]]:
+    """Consecutive words grouped by the speaker at each word's middle (else the nearest turn's)."""
+    labels = []
+    for word in words:
+        speaker = speaker_at((word.start + word.end) / 2, turns)
+        labels.append(speaker if speaker is not None else speaker_for(word.start, word.end, turns))
+    runs: list[list] = []
+    for word, speaker in zip(words, labels):
+        if runs and runs[-1][0] == speaker:
+            runs[-1][1].append(word)
+        else:
+            runs.append([speaker, [word]])
+    # a run too short to be a reply joins the longer of its neighbours
+    while len(runs) > 1:
+        lengths = [run[1][-1].end - run[1][0].start for run in runs]
+        i = min(range(len(runs)), key=lengths.__getitem__)
+        if lengths[i] >= SHORTEST_PART:
+            break
+        if i == 0 or (i + 1 < len(runs) and lengths[i + 1] > lengths[i - 1]):
+            runs[i + 1][1][:0] = runs[i][1]
+        else:
+            runs[i - 1][1].extend(runs[i][1])
+        del runs[i]
+        merged = [runs[0]]
+        for run in runs[1:]:
+            if run[0] == merged[-1][0]:
+                merged[-1][1].extend(run[1])
+            else:
+                merged.append(run)
+        runs = merged
+    return [(speaker, part) for speaker, part in runs]
+
+
 def speaker_at(moment: float, turns: list):
     for turn in turns:
         if turn.start <= moment < turn.end:
@@ -846,13 +882,16 @@ class Engine:
             turns = []
             if speakers and regions:
                 progress(0.1, "Separating speakers")
-                turns = self.diarizer.turns(audio)
-                if REGROUP:
-                    centers, voices = self.voice_windows(audio, speech_spans(turns))
-                    turns = regroup_speakers(turns, centers, voices)
-                elif MINOR_SPEAKER > 0:
+                raw_turns = self.diarizer.turns(audio)
+                turns = raw_turns
+                if MINOR_SPEAKER > 0:
                     turns = merge_minor_speakers(turns, lambda spans: self.voice_print(heard, spans), MINOR_SPEAKER, MINOR_ALIKE)
+                # Stretches are read as the separator's turns cut them, so the speech model keeps its context;
+                # lines are then split by word where the regrouped voices say the speaker changes.
                 regions = split_at_turns(regions, turns)
+                if REGROUP:
+                    centers, voices = self.voice_windows(audio, speech_spans(raw_turns))
+                    turns = regroup_speakers(raw_turns, centers, voices)
             regions = limit_length(regions, audio)
             if self.english_only:
                 language = ""  # always checked: the menu is hidden, and a request could still name a language
@@ -890,13 +929,18 @@ class Engine:
                 if LAUGH.match(text):
                     laughs.append((start, end))  # "Ha ha ha" is laughter, captioned as a sound
                     continue
-                speaker = speaker_for(start, end, turns) if turns else 0
-                key = keys.setdefault(speaker, f"S{len(keys) + 1}")
                 words = words or align_words(text, start, end, heard)  # Whisper gives no word times
-                # The region was padded; the words' estimated times mark where the speech is.
-                first, last = (words[0].start, words[-1].end) if words else (start, end)
-                segments.append(Segment(0, round(first, 3), round(last, 3), text, key, spoken or language,
-                                        "speech", words))
+                if turns and words:
+                    parts = split_by_speaker(words, turns)
+                else:
+                    parts = [(speaker_for(start, end, turns) if turns else 0, words)]
+                for speaker, part in parts:
+                    key = keys.setdefault(speaker, f"S{len(keys) + 1}")
+                    part_text = " ".join(word.text for word in part) if len(parts) > 1 else text
+                    # The region was padded; the words' times mark where the speech is.
+                    first, last = (part[0].start, part[-1].end) if part else (start, end)
+                    segments.append(Segment(0, round(first, 3), round(last, 3), part_text, key, spoken or language,
+                                            "speech", part or None))
             if events:
                 speech = [(segment.start, segment.end) for segment in segments]
                 spans = sound_spans(audio, speech, duration)

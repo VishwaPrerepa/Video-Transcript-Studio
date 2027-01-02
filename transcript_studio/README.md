@@ -212,7 +212,7 @@ It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.
 | 30 AMI meetings (speakers only) | 9.34% | **3.28%** | 6.1 points (3.5 to 9.0) | 11 → **15** of 30 |
 | 31 Simsamu phone calls (speakers only) | 8.56% | **5.62%** | 2.9 points (−1.9 to 7.0) | 20 → **27** of 31 |
 
-On the app's own 92 held-out benchmark recordings, whole pipeline: speaker time wrong (DER) 13.4% → **9.4%** (gain 4.1 points, 95% range 2.1 to 6.2), right speaker count 72 → **75** of 86, word error rate 2.4% both times.
+On the app's own 92 held-out benchmark recordings, whole pipeline: speaker time wrong (DER) 13.4% → **9.4%** (gain 4.1 points, 95% range 2.1 to 6.2), right speaker count 72 → **75** of 86, word error rate 2.4% both times. On the first 15 held-out AMI meetings in order, whole pipeline: the same words (20.7% word error both times), right speaker count 5 → **9** of 15, speaker time wrong 21.1% → 19.2% (gain 1.9 points, 95% range −1.1 to 5.5, so within chance), and 14 laughter tags where the meetings' references mark none, against 9 before, as the short gaps between a split line's parts are now listened to for sounds.
 
 A smaller share, 4%, was also tried after this: better on 60 practice VoxConverse recordings (right count 34 → 42 of 60) and no change on the app's practice recordings, but on the held-out recordings above it added extra speakers (right count 75 → 69 of 86, DER 9.4% → 9.8%). Those are the recordings most like what people upload, so the share stays at 6%. This one choice was made after looking at held-out numbers; 6% is the setting that practice data had picked first, so the held-out results above were measured before it.
 

@@ -62,9 +62,14 @@ HOST="${IP//./-}.sslip.io"
 
 echo "== Starting the site at https://$HOST"
 docker rm -f video-transcript-studio >/dev/null 2>&1 || true
+# Site settings kept between updates (such as TRANSCRIPT_GOOGLE_VERIFICATION=...), one NAME=value a line.
+SETTINGS=/etc/video-transcript-studio.env
+EXTRA=()
+if [ -f "$SETTINGS" ]; then EXTRA=(--env-file "$SETTINGS"); fi
 docker run -d --name video-transcript-studio --restart unless-stopped -p 127.0.0.1:7860:7860 \
-    -e TRANSCRIPT_API_ORIGIN="https://$HOST" ${FRONT:+-e TRANSCRIPT_ALLOW_ORIGINS="$FRONT"} \
+    -e TRANSCRIPT_API_ORIGIN="https://$HOST" ${FRONT:+-e TRANSCRIPT_ALLOW_ORIGINS="$FRONT"} "${EXTRA[@]}" \
     video-transcript-studio
+docker image prune -f >/dev/null || true  # the previous build, now unused: keeps room for the next update
 # Caddy answers on ports 80 and 443 and gets a free HTTPS certificate for the sslip.io name.
 docker rm -f caddy >/dev/null 2>&1 || true
 docker run -d --name caddy --restart unless-stopped --network host -v caddy-data:/data \

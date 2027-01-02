@@ -57,7 +57,16 @@ select, input[type=search], textarea { background: var(--panel); border: 1px sol
 label.check { display: flex; align-items: center; gap: 8px; color: var(--ink); font-size: 14px; }
 
 /* upload */
-.upload-view { flex: 1; display: grid; place-items: center; padding: 24px; }
+.upload-view { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 28px; padding: 24px; overflow-y: auto; }
+.upload-view > .upload-card { margin-top: max(0px, calc(12vh - 24px)); flex-shrink: 0; }
+.about { width: min(640px, 100%); flex-shrink: 0; color: var(--ink); padding: 0 4px 24px; }
+.about h2 { font-size: 18px; margin: 22px 0 8px; }
+.about ul { margin: 0; padding-left: 20px; display: grid; gap: 6px; }
+.about p, .about dd { color: var(--muted); }
+.about a { color: var(--accent); }
+.faq { margin: 0; }
+.faq dt { font-weight: 600; margin-top: 12px; }
+.faq dd { margin: 2px 0 0; }
 .upload-card { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 18px; padding: 32px; }
 .upload-card h1 { margin: 0 0 6px; font-size: 26px; }
 .lead { margin: 0 0 22px; color: var(--muted); }

@@ -1,6 +1,7 @@
 """HTTP tests with the speech engine replaced by a stub."""
 
 import io
+import json
 import threading
 import shutil
 import time
@@ -253,6 +254,15 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class PrivateSiteTests(unittest.TestCase):
+    def test_a_private_server_asks_search_engines_to_stay_away(self):
+        client = server.app.test_client()
+        self.assertIn("Disallow: /\n", client.get("/robots.txt").get_data(as_text=True))
+        self.assertIn('<meta name="robots" content="noindex">', client.get("/").get_data(as_text=True))
+        self.assertEqual(client.get("/sitemap.xml").status_code, 404)
+        self.assertEqual(client.get("/llms.txt").status_code, 404)
+
+
 class PreloadTests(unittest.TestCase):
     def test_preload_touches_each_model_and_survives_a_failure(self):
         loaded = []
@@ -308,6 +318,26 @@ class PublicModeTests(unittest.TestCase):
         page = self.client.get("/").get_data(as_text=True)
         self.assertIn('class="public"', page)
         self.assertIn("not sent to any AI service", page)
+
+    def test_search_engines_get_one_address_and_a_readable_summary(self):
+        with patch.object(server, "SITE_URL", "https://front.example"):
+            page = self.client.get("/", base_url="https://203-0-113-5.sslip.io").get_data(as_text=True)
+            self.assertIn('<link rel="canonical" href="https://front.example/">', page)
+            self.assertIn('"@type": "WebApplication"', page)
+            self.assertIn("How accurate it is", page)
+            self.assertNotIn("google-site-verification", page)
+            with patch.object(server, "GOOGLE_VERIFICATION", "abc123"):
+                self.assertIn('<meta name="google-site-verification" content="abc123">', self.client.get("/").get_data(as_text=True))
+            data = json.loads(page.split('<script type="application/ld+json">')[1].split("</script>")[0])
+            self.assertEqual(data["@graph"][0]["url"], "https://front.example/")
+            robots = self.client.get("/robots.txt").get_data(as_text=True)
+            self.assertIn("Disallow: /api/", robots)
+            self.assertIn("Sitemap: https://front.example/sitemap.xml", robots)
+            self.assertIn("<loc>https://front.example/</loc>", self.client.get("/sitemap.xml").get_data(as_text=True))
+            summary = self.client.get("/llms.txt")
+            self.assertEqual(summary.mimetype, "text/markdown")
+            self.assertIn("# Video Transcript Studio", summary.get_data(as_text=True))
+        self.assertEqual(self.client.get("/assets/social.png").status_code, 200)
 
     def test_agent_is_off_even_when_configured(self):
         job_id = self.post().json["id"]

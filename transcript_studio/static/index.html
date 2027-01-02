@@ -3,13 +3,50 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
+  {% if public %}
+  <title>Video Transcript Studio: free video transcription with speaker labels and subtitles</title>
+  <meta name="description" content="Free online tool that turns an English video or recording into an editable transcript with speaker labels, word timing and sound tags, translates it into 100 languages and exports SRT or VTT subtitles. Runs open models on its own server; no account.">
+  <link rel="canonical" href="{{ site }}/">
+  {% if google_verification %}<meta name="google-site-verification" content="{{ google_verification }}">{% endif %}
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="Video Transcript Studio">
+  <meta property="og:title" content="Video Transcript Studio: free video transcription with speaker labels">
+  <meta property="og:description" content="Upload a video, get an editable transcript with speakers, word timing and sound tags, translate it and download subtitles. Free, no account.">
+  <meta property="og:url" content="{{ site }}/">
+  <meta property="og:image" content="{{ site }}{{ url_for('static', filename='social.png') }}">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="theme-color" content="#5b5bf0">
+  <script type="application/ld+json">
+  {"@context": "https://schema.org", "@graph": [
+    {"@type": "WebApplication", "@id": "{{ site }}/#app", "name": "Video Transcript Studio", "alternateName": "Transcript Studio",
+     "url": "{{ site }}/", "applicationCategory": "MultimediaApplication", "operatingSystem": "Any (web browser)",
+     "browserRequirements": "Requires JavaScript", "isAccessibleForFree": true, "inLanguage": "en",
+     "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"},
+     "description": "Turns an English video or audio recording into an editable transcript with speaker labels, word timing and sound tags, translates it into 100 languages and exports subtitles, using open speech models on its own server.",
+     "featureList": ["English speech to text", "Automatic speaker labels", "Word-level timing", "Sound tags such as laughter, applause and music", "Transcript editor with undo", "Translation into 100 languages", "SRT, WebVTT, text, Markdown and JSON export", "Clip cutting"],
+     "sameAs": ["https://github.com/VishwaPrerepa/Video-Transcript-Studio"]},
+    {"@type": "FAQPage", "@id": "{{ site }}/#faq", "mainEntity": [
+      {"@type": "Question", "name": "Is Video Transcript Studio free?", "acceptedAnswer": {"@type": "Answer", "text": "Yes. There is no account, no payment and no watermark."}},
+      {"@type": "Question", "name": "Which languages does it transcribe?", "acceptedAnswer": {"@type": "Answer", "text": "English only for now, because English is the only language it has been tested on. A finished transcript can be translated into 100 languages."}},
+      {"@type": "Question", "name": "Is my video sent to an AI company?", "acceptedAnswer": {"@type": "Answer", "text": "No. The speech, speaker and translation models run on the website's own server. The file is deleted {{ expiry }} after you stop using it."}},
+      {"@type": "Question", "name": "How accurate is it?", "acceptedAnswer": {"@type": "Answer", "text": "On 92 held-out recordings of read English speech with background noise, 2.4% of words were wrong. Meetings where people talk over each other are harder: about 20% of words wrong on real AMI meetings."}},
+      {"@type": "Question", "name": "Can it tell who is speaking?", "acceptedAnswer": {"@type": "Answer", "text": "Yes, it labels Speaker 1, Speaker 2 and so on by voice. One person who shouts or moves away from the microphone can get a second label; you can merge labels in the editor."}},
+      {"@type": "Question", "name": "Which subtitle formats can I download?", "acceptedAnswer": {"@type": "Answer", "text": "SRT and WebVTT subtitles, plain text, Markdown, and JSON with word timings."}}
+    ]}
+  ]}
+  </script>
+  {% else %}
   <title>Transcript Studio</title>
+  <meta name="robots" content="noindex">
+  {% endif %}
   <link rel="icon" href="{{ url_for('static', filename='logo.svg') }}" type="image/svg+xml">
   <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
 </head>
 <body{% if public %} class="public"{% endif %} data-api="{{ api }}">
   <header class="bar">
-    <div class="brand"><img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="28" height="28"><span>Transcript Studio</span></div>
+    <div class="brand"><img src="{{ url_for('static', filename='logo.svg') }}" alt="" width="28" height="28"><span>{% if public %}Video Transcript Studio{% else %}Transcript Studio{% endif %}</span></div>
     <div class="file" id="file-name"></div>
     <div class="bar-actions" id="bar-actions" hidden>
       <button class="ghost" id="undo" type="button" disabled title="Undo the last change">Undo</button>
@@ -79,6 +116,30 @@
         <button class="ghost" type="button" id="cancel">Cancel</button>
       </div>
     </section>
+    {% if public %}
+    <section class="about" aria-labelledby="about-title">
+      <h2 id="about-title">What Video Transcript Studio does</h2>
+      <ul>
+        <li><strong>Transcribes English speech</strong> from a video or audio file into text you can edit, with every word timed to the recording.</li>
+        <li><strong>Labels who is speaking</strong> (Speaker 1, Speaker 2…) by comparing voices every quarter of a second, and tags sounds such as laughter, applause and music.</li>
+        <li><strong>Translates</strong> the transcript into 100 languages and <strong>exports subtitles</strong> as SRT or WebVTT, or the text as plain text, Markdown or JSON.</li>
+        <li><strong>Keeps your file private</strong>: open speech models run on this website's own server, nothing is sent to an AI company, and files are deleted {{ expiry }} after you stop using them.</li>
+      </ul>
+
+      <h2>How accurate it is</h2>
+      <p>Measured on recordings its settings were never tuned on: <strong>2.4% of words wrong</strong> on 92 recordings of read English speech with background noise and sounds, and about 20% on real business meetings where people talk over each other. Speaker labels were wrong for 9.4% of the speech time on the same 92 recordings. The test sets and every result are published in the <a href="https://github.com/VishwaPrerepa/Video-Transcript-Studio">source code on GitHub</a>.</p>
+
+      <h2>Questions</h2>
+      <dl class="faq">
+        <dt>Is it free?</dt><dd>Yes. There is no account, no payment and no watermark.</dd>
+        <dt>Which languages does it transcribe?</dt><dd>English only for now, because English is the only language it has been tested on. A finished transcript can be translated into 100 languages.</dd>
+        <dt>Is my video sent to an AI company?</dt><dd>No. Transcription, speaker labels and translation run on this server, and the file is deleted {{ expiry }} after you stop using it.</dd>
+        <dt>Can it tell who is speaking?</dt><dd>Yes, by voice. One person who shouts or moves away from the microphone can get a second label; click a speaker's name and type another speaker's name to merge them.</dd>
+        <dt>How long can a recording be?</dt><dd>Up to {{ max_upload }} and {{ max_length }}. It runs on one server without a graphics card, so a long recording takes a few minutes.</dd>
+        <dt>Which subtitle formats can I download?</dt><dd>SRT and WebVTT subtitles, plain text, Markdown, and JSON with word timings.</dd>
+      </dl>
+    </section>
+    {% endif %}
   </main>
 
   <main id="workspace" class="workspace" hidden>

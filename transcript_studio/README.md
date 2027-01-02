@@ -145,6 +145,12 @@ curl -fsSL https://raw.githubusercontent.com/VishwaPrerepa/Video-Transcript-Stud
 
 It adds swap (8 GB, or 2 GB on a machine with 8 GB of memory: the translation model's one-time conversion peaks at about 7 GB), installs Docker, builds the image, and serves the site with a free HTTPS certificate from [Caddy](https://caddyserver.com/) at an address made from the server's IP, such as `https://203-0-113-7.sslip.io`. Both restart with the server. Running it again updates the site (it needs about 10 GB of free disk, and stops without touching the running site if there is less); passing a front-door address (`... | sudo bash -s -- https://name.vercel.app`) lets that address use the site. The image sets `TRANSCRIPT_PRELOAD=1`, which loads the English, speaker, sound and translation models at start (about 2.4 GB), so the first visitor does not wait for them.
 
+### Search engines
+
+A public site (`TRANSCRIPT_PUBLIC=1`) tells search engines and AI assistants what it is: the page has a title, a description, link-preview tags, a short visible "what it does, how accurate it is, questions" section and matching schema.org data (`WebApplication` and `FAQPage`), and the server answers `/robots.txt` (everything but the API open to crawlers), `/sitemap.xml` and `/llms.txt` (a plain summary for AI assistants). The page names one address as the real one (`<link rel="canonical">`): `TRANSCRIPT_SITE_URL`, else the first front-door address in `TRANSCRIPT_ALLOW_ORIGINS`, so the server's own address does not compete with it. A private server asks search engines to stay away (`noindex`, and `robots.txt` closes everything).
+
+To prove the site is yours in Google Search Console, choose the "HTML tag" method and put its code in `TRANSCRIPT_GOOGLE_VERIFICATION`. On a server set up with `deploy/server.sh`, add the line `TRANSCRIPT_GOOGLE_VERIFICATION=<code>` to `/etc/video-transcript-studio.env` and run the script again; settings in that file are kept through later updates.
+
 ### A Vercel address
 
 Vercel can't run the server itself: its functions are capped well below the 2 to 3 GB of memory and the minutes of work a recording needs. It can be the site's front door, though, with the server running on a Space:

@@ -139,7 +139,10 @@ def run_tool(name: str, data, transcript: Transcript, make_clip: ClipMaker | Non
         data = _only(data, "speaker_id", "name")
         key, new = _text(data, "speaker_id", limit=20), _text(data, "name", limit=60)
         old = transcript.speaker_name(key)
-        transcript.rename_speaker(key, new)
+        merged = transcript.rename_speaker(key, new)
+        if merged:
+            return (f"{key} had the same name as {merged}, so {key}'s lines now belong to {merged} "
+                    f"({transcript.speaker_name(merged)}) and {key} is gone."), f"Merged {old or key} into {transcript.speaker_name(merged)}"
         return f"{key} is now called {new.strip()}.", f"Renamed {old or key} to {new.strip()}"
     if name == "assign_speaker":
         data = _only(data, "segment_id", "speaker_id")

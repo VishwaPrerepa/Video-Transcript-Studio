@@ -258,7 +258,9 @@ class Transcript:
             self._changed()
             return [segment.id for segment, _ in changes]
 
-    def rename_speaker(self, key: str, name: str) -> None:
+    def rename_speaker(self, key: str, name: str) -> str | None:
+        """Rename a speaker. Giving a speaker another speaker's name (any case) merges the two: its lines move
+        to that speaker, which is returned, and it is removed."""
         name = " ".join(str(name).split())
         with self.lock:
             if key not in self.speakers:
@@ -266,10 +268,21 @@ class Transcript:
             if not name or len(name) > 60:
                 raise TranscriptError("Speaker names need 1 to 60 characters.")
             if self.speakers[key] == name:
-                return
+                return None
+            same = next((other for other, other_name in self.speakers.items()
+                         if other != key and other_name.casefold() == name.casefold()), None)
+            if same:
+                self._record(f"Merge {self.speakers[key]} into {self.speakers[same]}")
+                for segment in self.segments:
+                    if segment.speaker == key:
+                        segment.speaker = same
+                del self.speakers[key]
+                self._changed()
+                return same
             self._record(f"Rename {self.speakers[key]}")
             self.speakers[key] = name
             self._changed()
+            return None
 
     def assign_speaker(self, segment_id: int, key: str) -> None:
         with self.lock:

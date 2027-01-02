@@ -197,9 +197,9 @@ function renderSpeakers() {
     chip.type = "button";
     chip.className = `speaker-chip c${speakerIndex(key)}`;
     chip.textContent = name;
-    chip.title = "Rename speaker";
+    chip.title = "Rename speaker (give another speaker's name to merge the two)";
     chip.addEventListener("click", async () => {
-      const next = prompt(`Rename ${name}`, name);
+      const next = prompt(`Rename ${name}. To merge, type another speaker's name.`, name);
       if (!next || next.trim() === name) return;
       try {
         applyTranscript((await api(`${API}/api/jobs/${state.job}/speakers/${key}`, { json: { name: next } })).transcript);

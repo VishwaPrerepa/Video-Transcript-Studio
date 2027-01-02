@@ -107,6 +107,17 @@ class TranscriptTests(unittest.TestCase):
         with self.assertRaises(TranscriptError):
             transcript.undo()
 
+    def test_a_shared_name_merges_two_speakers(self):
+        transcript = sample()
+        s2_lines = [segment.id for segment in transcript.segments if segment.speaker == "S2"]
+        self.assertTrue(s2_lines)
+        self.assertEqual(transcript.rename_speaker("S2", "speaker 1"), "S1")
+        self.assertNotIn("S2", transcript.speakers)
+        self.assertTrue(all(segment.speaker == "S1" for segment in transcript.segments if segment.kind == "speech"))
+        self.assertEqual(transcript.undo(), "Merge Speaker 2 into Speaker 1")
+        self.assertEqual(transcript.speakers["S2"], "Speaker 2")
+        self.assertEqual([segment.id for segment in transcript.segments if segment.speaker == "S2"], s2_lines)
+
     def test_invalid_changes_are_refused_without_side_effects(self):
         transcript = sample()
         revision = transcript.revision

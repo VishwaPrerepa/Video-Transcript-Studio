@@ -101,7 +101,7 @@ Sessions are created with **async tools** on, so the agent can keep working whil
 | `GET /api/jobs/<id>[?since=<revision>]` | `state` (`queued`, `running`, `done`, `failed`), `progress`, `stage`, `error`, and the `transcript` when it changed since `revision` |
 | `GET /api/jobs/<id>/media` | The original upload, with range requests for playback |
 | `POST /api/jobs/<id>/segments/<n>` | JSON `{text}` and/or `{speaker}` |
-| `POST /api/jobs/<id>/speakers/<S1>` | JSON `{name}` |
+| `POST /api/jobs/<id>/speakers/<S1>` | JSON `{name}`; another speaker's name merges the two |
 | `POST /api/jobs/<id>/undo` | Undo the latest change |
 | `GET /api/jobs/<id>/export/<srt\|vtt\|txt\|md\|json>` | Query `track` (`original` or a language code), `speakers`, `events` (`1`/`0`) |
 | `POST /api/jobs/<id>/clips` · `GET …/clips/<clip>` | JSON `{start, end, title}`; download a clip |
@@ -312,7 +312,7 @@ Speed, on two CPU threads in the Docker image: a 3-minute English video (422 wor
 * The public site transcribes English only (see above). About one in ten very short (under ~6 seconds), noisy English clips is wrongly refused; longer recordings were all accepted.
 * English word times come from Parakeet, in 80 ms steps. On the 30 held-out meetings, measured against AMI's own word times, a word's start was typically 0.055 s off (98% within 0.25 s), against 0.27 s (48%) for the earlier estimate, and 96% of highlighted words overlap the spoken word, against 51%. Whisper's ONNX export returns no timestamps, so in other languages each word gets a share of the voiced audio in its region (at most 20 seconds, cut at pauses) in proportion to its length: close enough for captions, not for frame-exact editing.
 * Speaker separation can merge similar voices or split one voice, especially with crosstalk or music. In real four-person meetings it usually finds 3 or 5 speakers instead of 4. Reassign segments in the editor or ask the agent.
-* Speaker labels follow the voice, so one person who shouts, whispers or moves away from the microphone can become a second "speaker", and two similar voices can become one. Rename or reassign them in the editor.
+* Speaker labels follow the voice, so one person who shouts, whispers or moves away from the microphone can become a second "speaker", and two similar voices can become one. To merge two labels, click one and give it the other's name; to fix one line, change its speaker.
 * The speech models can mishear names and rare terms, and occasionally write text for noise. Regions that the sound tagger does not hear as a voice, such as laughter, an animal or a noisy room, lose their text and can be tagged as a sound instead. Text that is only laughter ("Ha ha ha") becomes a (laughter) tag. The agent's "Fix misheard names and punctuation" works best when you tell it the correct names.
 * Telugu comes without punctuation (the model writes none) and with numbers as words. Lines break at pauses.
 * Free translation is literal and less fluent than the agent's. M2M100 has no Telugu, and it is weak into Arabic and Chinese (see Translation). Each line is translated on its own, without the lines around it.

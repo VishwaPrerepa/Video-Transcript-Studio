@@ -21,7 +21,8 @@ Measured on recordings the system was never tuned on (95% ranges and details in 
 | Whole app, 11 held-out TED talks: words wrong | 3.39% | **3.00%** |
 | English speech model, 400 held-out meeting clips: words wrong | 10.37% | **9.94%** |
 | Whole app, 92 held-out recordings with background noise: words wrong | 6.2% (first version) | **2.4%** |
-| Same recordings: speaker time assigned wrongly | 32.2% | **10.9%** |
+| Same recordings: speaker time assigned wrongly | 32.2% | **9.4%** |
+| 48 held-out VoxConverse recordings (debates, talk shows): speech given to the wrong person | 5.75% | **2.71%** |
 
 The fine-tuned model is published at [VishwaPrerepa/transcript-studio-parakeet](https://huggingface.co/VishwaPrerepa/transcript-studio-parakeet).
 

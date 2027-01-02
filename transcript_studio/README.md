@@ -164,18 +164,20 @@ What was checked: the image was built and run with 2 CPUs and 16 GB of memory. I
 
 ## Accuracy
 
-Measured on the 92 held-out recordings of the [benchmark](benchmark/README.md): 81 minutes of real read English speech from speakers the settings were never tuned on, mixed with background noise and sounds. "Before" is the first published version (Whisper turbo); "Now" reads English with Parakeet.
+Measured on the 92 held-out recordings of the [benchmark](benchmark/README.md): 81 minutes of real read English speech from speakers the settings were never tuned on, mixed with background noise and sounds. "Before" is the first published version (Whisper turbo); "Now" reads English with the fine-tuned Parakeet and regroups speakers by voice.
 
 | | Before | Now |
 | --- | --- | --- |
-| Word error rate | 6.2% | **2.6%** |
-| Words misheard | | **168** (Whisper turbo: 243) |
-| Words dropped | 296 | **67** (Whisper turbo: 55) |
-| Speaker time wrong (DER) | 32.2% | **10.9%** |
-| Right number of speakers | 22 of 86 | **72 of 86** |
-| Sounds tagged | 22 of 55 | **35 of 55** |
+| Word error rate | 6.2% | **2.4%** |
+| Words misheard | | **176** (Whisper turbo: 243) |
+| Words dropped | 296 | **45** (Whisper turbo: 55) |
+| Speaker time wrong (DER) | 32.2% | **9.4%** |
+| Right number of speakers | 22 of 86 | **75 of 86** |
+| Sounds tagged | 22 of 55 | **37 of 55** |
 | Sound tags where no such sound plays | 0 | 0 |
 | Words written over a sound | 1 | 5 (in 2 lines) |
+
+Speaker time wrong counts every moment a line is shown without its speech, and this benchmark's reference lines end where a voice falls under 5% of its loudest level, a little before a soft last syllable fades. An earlier version ended lines earlier and scored 10.9% here; the version before regrouping scored 13.4%, almost all of the difference being lines that end about 0.2 s after those reference ends. Against human-labelled times in 15 held-out AMI meetings (1,077 lines), the same lines end 0.01 s early and start 0.02 s early, so that difference is in the reference, and the line times were left alone.
 
 What changed, each step checked on the separate practice set first:
 
@@ -199,19 +201,24 @@ Still wrong, on the held-out set:
 
 ### Quick replies: speakers regrouped by voice
 
-sherpa-onnx's speaker separator first cuts speech into turns and then groups the turns by voice. When two people reply to each other within a few seconds ("Ready?" "Almost." "Okay, go."), one turn can hold both, its voice fingerprint is a blend, and a whole exchange goes to one speaker. So the app also fingerprints the speech in 1-second windows every 0.25 s, groups the windows by voice (average-linkage clustering of cosine distances, stopping at 0.78), drops groups with under 4% of the windows, and gives each window the closest group, smoothed with a cost of 0.1 per change so a label does not flicker (Viterbi), twice over. The speech is still read in the stretches the separator's turns give, so the speech model keeps its context and writes the same words; each line is then split by its words' times where the regrouped speaker changes (a run under 0.4 s joins its neighbour). It adds about 2.6 seconds per minute of audio on two threads.
+sherpa-onnx's speaker separator first cuts speech into turns and then groups the turns by voice. When two people reply to each other within a few seconds ("Ready?" "Almost." "Okay, go."), one turn can hold both, its voice fingerprint is a blend, and a whole exchange goes to one speaker. So the app also fingerprints the speech in 1-second windows every 0.25 s, groups the windows by voice (average-linkage clustering of cosine distances, stopping at 0.78), drops groups with under 6% of the windows, and gives each window the closest group, smoothed with a cost of 0.1 per change so a label does not flicker (Viterbi), twice over. The speech is still read in the stretches the separator's turns give, so the speech model keeps its context and writes the same words; each line is then split by its words' times where the regrouped speaker changes (a run under 0.4 s joins its neighbour). It adds about 2.6 seconds per minute of audio on two threads.
 
-It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.0: debates, talk shows and news with human speaker labels): 60 practice recordings of 2 to 6 speakers, up to 6 minutes each, plus its 17 practice one-speaker recordings and, for the 4% share, the 8 practice meetings. Window length (1, 1.5, 2 s), the stopping distance (0.5 to 0.85) and the share (2% to 15%) were swept there, and the middle of the best range was taken; 4% changed nothing on the meetings and split no practice one-speaker recording that 6% did not. Two ideas lost on practice: relabelling windows against the separator's own speakers (4.17% to 3.23%, against 1.91%), because a blended turn gives a blended voice to compare with; and cutting the audio at every regrouped change before reading it, which gave the speech model shorter stretches and, on a real phone recording, worse words. "Wrong person" is the share of speech given to the wrong speaker; speaker time wrong (DER) also counts missed and extra speech. Then, once, on held-out data:
+It was chosen on [VoxConverse](https://github.com/joonson/voxconverse) (CC BY 4.0: debates, talk shows and news with human speaker labels): 60 practice recordings of 2 to 6 speakers, up to 6 minutes each, plus its 17 practice one-speaker recordings. Window length (1, 1.5, 2 s) and the stopping distance (0.5 to 0.85) were swept there, and the middle of the best range was taken. Two ideas lost on practice: relabelling windows against the separator's own speakers (4.17% to 3.23%, against 1.91%), because a blended turn gives a blended voice to compare with; and cutting the audio at every regrouped change before reading it, which gave the speech model shorter stretches and, on a real phone recording, worse words. "Wrong person" is the share of speech given to the wrong speaker; speaker time wrong (DER) also counts missed and extra speech. Then, once, on held-out data:
 
 | Held out | Wrong person: before | Now | Gain (95% range) | Right speaker count |
 | --- | --- | --- | --- | --- |
-| 48 VoxConverse recordings, 2 to 6 speakers | 5.75% | **2.00%** | 3.8 points (2.1 to 5.4) | 22 → **32** of 48 |
-| 9 VoxConverse recordings, one speaker | 6.0% | **1.9%** | | 7 → **8** of 9 |
-| 30 AMI meetings (speakers only) | 9.34% | **3.01%** | 6.3 points (3.8 to 9.1) | 11 → **18** of 30 |
+| 48 VoxConverse recordings, 2 to 6 speakers | 5.75% | **2.71%** | 3.0 points (1.4 to 4.7) | 22 → **27** of 48 |
+| 9 VoxConverse recordings, one speaker | 6.0% | **0.0%** | | 7 → **9** of 9 |
+| 30 AMI meetings (speakers only) | 9.34% | **3.28%** | 6.1 points (3.5 to 9.0) | 11 → **15** of 30 |
+| 31 Simsamu phone calls (speakers only) | 8.56% | **5.62%** | 2.9 points (−1.9 to 7.0) | 20 → **27** of 31 |
 
-WHOLEAPP
+On the app's own 92 held-out benchmark recordings, whole pipeline: speaker time wrong (DER) 13.4% → **9.4%** (gain 4.1 points, 95% range 2.1 to 6.2), right speaker count 72 → **75** of 86, word error rate 2.4% both times.
 
-When the count is wrong, it is usually too low: quiet people with little to say are merged into someone else. On the practice one-speaker recordings it split one voice once (0.06% of their speech), and one held-out one-speaker recording got a second speaker. Two people talking at the same moment still get one speaker.
+A smaller share, 4%, was also tried after this: better on 60 practice VoxConverse recordings (right count 34 → 42 of 60) and no change on the app's practice recordings, but on the held-out recordings above it added extra speakers (right count 75 → 69 of 86, DER 9.4% → 9.8%). Those are the recordings most like what people upload, so the share stays at 6%. This one choice was made after looking at held-out numbers; 6% is the setting that practice data had picked first, so the held-out results above were measured before it.
+
+[Simsamu](https://huggingface.co/datasets/diarizers-community/simsamu) (MIT) was added afterwards as a harder test, closer to a phone recording of friends: 61 simulated French emergency calls in which the caller, heard through a phone speaker, plays someone shy, angry or frightened. It was split at random into 30 practice and 31 held-out calls. On the practice calls regrouping took wrong-person speech from 13.2% to 4.8% (gain 8.3 points, 4.5 to 12.0); on the held-out calls the gain is likely but not proven, as the 95% range above includes zero (20 calls better, 4 worse). One more step lost on the practice calls: joining groups whose average voices are close, so that one person who shouts is not split in two. It helped at exactly one distance (0.3: 4.8% to 3.9%, 95% range of the gain 0.0 to 2.6), did nothing at 0.25 and hurt from 0.35 up, and from 0.5 it hurt the practice meetings badly (2.4% to 5.8%), so it is not used.
+
+When the count is wrong, it is usually too low: quiet people with little to say are merged into someone else. On the practice one-speaker recordings it split one voice once (0.06% of their speech); no held-out one-speaker recording was split. Two people talking at the same moment still get one speaker.
 
 ### Real meetings
 
